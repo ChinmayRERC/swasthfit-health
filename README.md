@@ -1,1 +1,60 @@
-# swasthfit-health
+# SwasthFit
+
+Privacy-first AI fitness coach with real-time exercise form correction.
+VTU Mini Project (BCS586), Dept. of CSE, VTU Center for UG & PG Studies, Mysuru.
+
+## Setup
+
+```bash
+git clone <repo-url>
+cd swasthfit
+npm install
+cp .env.example .env.local   # Supabase URL and publishable key
+npm run dev      # http://localhost:5173
+npm test         # store self-check
+npm run build    # production build (PWA)
+```
+
+Needs Node.js 20 or newer.
+
+## Stack (as in the synopsis)
+
+React 19 · TypeScript 5.8 · Vite 7 · PWA (vite-plugin-pwa) · Supabase (Auth, PostgreSQL with RLS, Deno Edge Functions) · MediaPipe Pose Landmarker Lite · NVIDIA API (LLaMA 3.1 70B, Nemotron Nano 12B VL) · Render · Capacitor.
+
+## Folders and owners
+
+| Folder | What goes there | Owner |
+|---|---|---|
+| `src/types/index.ts` | Shared data shapes | Chinmay (change only after telling the team) |
+| `src/lib/store.ts` | Local-first storage used by every module | Chinmay |
+| `src/pages/` | One file per screen | Each member, for their own module |
+| `src/components/` | UI pieces used by 2+ pages | Whoever needs it first |
+| `src/lib/` | Logic with no UI (pose engine, sync, exercise data) | Module owner |
+| `supabase/functions/` | Edge Functions: agent, food-recognize, coach-vision, meals-store | Nikhil |
+
+## Using the store
+
+```ts
+import { get, set, upsert, remove, getLog, updateLog, useStore, newId, today } from './lib/store'
+
+// In a component: re-renders when meals change anywhere in the app
+const meals = useStore('meals')
+
+// Save a meal (add or replace by id)
+upsert('meals', { id: newId(), date: today(), /* ...rest of Meal */ })
+
+// Today's water, steps, sleep, weight
+updateLog({ waterMl: getLog().waterMl + 250 })
+
+// Profile
+set('profile', profile)
+```
+
+Keys: `profile`, `meals`, `workouts`, `sessions`, `logs`. Data stays on the device; Supabase sync (after sign-in) reads and writes this same store.
+
+## Team rules
+
+1. Work on your own branch: `git checkout -b <your-name>/<module>`.
+2. Pull `main` before you start, merge into `main` often, and never push broken builds (`npm run build` must pass).
+3. Announce any change to `src/types` or `src/lib/store.ts` in the team group before merging.
+4. Never put API keys in `src/`. Keys live only in Supabase Edge Function secrets.
