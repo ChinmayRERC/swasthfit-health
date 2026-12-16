@@ -1,14 +1,17 @@
 // AI Vision Coach (synopsis 5.4–5.5): live pose tracking, rep counting and form cues, all on-device.
 import { DrawingUtils, PoseLandmarker } from '@mediapipe/tasks-vision'
 import { useEffect, useRef, useState } from 'react'
+import { checkForm } from '../lib/ai'
 import { createLandmarker } from '../lib/landmarker'
 import { EXERCISES, findRule, type ExerciseRule } from '../lib/exercises'
 import { makeBody, RepCounter, type Phase } from '../lib/pose'
 import { newId, today, upsert, useStore } from '../lib/store'
+import { useSession } from '../lib/supabase'
 
 const FRAME_MS = 1000 / 15 // ~15 FPS keeps phones cool and is enough for exercise speed
 const CUE_FRAMES = 4 // a problem must persist ~0.25 s before we show it (filters landmark noise)
 const CUE_SHOW_MS = 1500
+const AI_CUE_SHOW_MS = 5000
 
 interface Stats { reps: number; partials: number; holdSec: number; phase: Phase; angle: number; cue: string; fps: number }
 const EMPTY: Stats = { reps: 0, partials: 0, holdSec: 0, phase: 'hold', angle: 0, cue: '', fps: 0 }
@@ -45,6 +48,8 @@ export default function VisionCoach() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const run = useRef<Run | null>(null)
   const weightKg = useStore('profile')?.weightKg ?? 65
+  const signedIn = !!useSession()
+  const [aiBusy, setAiBusy] = useState(false)
   const rule = findRule(exerciseId)!
 
   useEffect(() => () => stop(false), []) // release the camera when leaving the page
@@ -159,6 +164,28 @@ export default function VisionCoach() {
     })
   }
 
+  /** Optional AI check: sends only this one frame (no video) to the coach-vision function. */
+  async function askAi() {
+    const r = run.current, video = videoRef.current
+    if (!r || !video) return
+    const frame = document.createElement('canvas')
+    frame.width = 480
+    frame.height = Math.round((480 * video.videoHeight) / video.videoWidth)
+    frame.getContext('2d')!.drawImage(video, 0, 0, frame.width, frame.height)
+    setAiBusy(true)
+    try {
+      const cue = await checkForm(frame.toDataURL('image/jpeg', 0.7), r.rule.name)
+      if (run.current === r) {
+        r.shownCue = `AI coach: ${cue}`
+        r.shownUntil = performance.now() + AI_CUE_SHOW_MS
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setAiBusy(false)
+    }
+  }
+
   function stop(save = true) {
     const r = run.current
     if (!r) return
@@ -236,7 +263,15 @@ export default function VisionCoach() {
       </div>
 
       {running ? (
-        <button onClick={() => stop()}>Stop and save</button>
+        <>
+          <button onClick={() => stop()}>Stop and save</button>{' '}
+          <button onClick={askAi} disabled={!signedIn || aiBusy} title={signedIn ? 'Sends one photo of this moment to the AI coach' : 'Sign in to use the AI form check'}>
+            {aiBusy ? 'Checking…' : 'Ask AI coach about my form'}
+          </button>
+          <p style={{ fontSize: 13, opacity: 0.7 }}>
+            AI form check sends one photo of this moment to the AI coach (nothing is stored). Live tracking never leaves your device.
+          </p>
+        </>
       ) : (
         <button onClick={start} disabled={status === 'loading'}>Start camera</button>
       )}
