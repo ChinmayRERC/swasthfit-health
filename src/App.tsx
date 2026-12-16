@@ -1,9 +1,14 @@
 // App shell placeholder. Layout, navigation and routing: Manasa's module (synopsis 5.1).
+// shortcut: shows the backend screens directly until the layout lands; then route to them from the nav.
+import SignIn from './components/SignIn'
+import Coach from './pages/Coach'
+
 export default function App() {
   return (
-    <main style={{ padding: 24 }}>
+    <main style={{ maxWidth: 720, margin: '0 auto', padding: 16 }}>
       <h1>SwasthFit</h1>
-      <p>Foundation is ready. Each module adds its pages under src/pages.</p>
+      <SignIn />
+      <Coach />
     </main>
   )
 }
