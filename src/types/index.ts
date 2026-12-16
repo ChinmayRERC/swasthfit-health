@@ -74,7 +74,7 @@ export interface Session {
   durationSec: number
   source: 'player' | 'vision-coach'
   workoutId?: string
-  sets: { exerciseId: string; reps: number; formScore?: number; cues?: string[] }[]
+  sets: { exerciseId: string; reps: number; holdSec?: number; formScore?: number; cues?: string[] }[]
   caloriesBurned: number
 }
 

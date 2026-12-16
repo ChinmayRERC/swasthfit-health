@@ -7,6 +7,18 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // The pose runtime (.wasm, ~15 MB) and model (.task) are too big to precache; cache them on first use
+      // so the Vision Coach works offline afterwards (synopsis 5.4).
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg}'],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => /\.(wasm|task)$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: { cacheName: 'pose-model' },
+          },
+        ],
+      },
       manifest: {
         name: 'SwasthFit',
         short_name: 'SwasthFit',
