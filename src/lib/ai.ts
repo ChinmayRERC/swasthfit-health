@@ -50,3 +50,8 @@ export async function askCoach(messages: ChatMessage[], context: unknown, onText
   }
   return text
 }
+
+/** Optional AI form check: sends ONE camera frame (JPEG data URL) and returns a single coaching cue. */
+export async function checkForm(image: string, exercise: string): Promise<string> {
+  return (await (await call('coach-vision', { image, exercise })).json()).cue
+}
