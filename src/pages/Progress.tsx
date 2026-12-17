@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import BarChart from '../components/BarChart'
 import BodyMap from '../components/BodyMap'
-import { card, grid, muted, page, row } from '../components/ui'
+import { grid, muted, page, row } from '../components/ui'
 import { useStore } from '../lib/store'
 import {
   bmi, lastDays, latestWeight, setsPerMuscle, SLEEP_BAND, STEP_GOAL, strengthDays, waterGoalMl, whoMinutes, WHO_WEEKLY_MIN,
@@ -42,42 +42,41 @@ export default function Progress() {
         </div>
       </div>
 
-      <div style={{ ...grid, margin: '12px 0' }}>
-        <div style={card}>
-          <b>WHO activity this week</b>
-          <div style={{ fontSize: 28, fontWeight: 700 }}>{who} / {WHO_WEEKLY_MIN} min</div>
-          <progress value={Math.min(who, WHO_WEEKLY_MIN)} max={WHO_WEEKLY_MIN} style={{ width: '100%' }} />
-          <div style={muted}>Moderate minutes count once, vigorous twice. WHO: 150–300 min a week.</div>
-        </div>
-        <div style={card}>
-          <b>Strength days this week</b>
-          <div style={{ fontSize: 28, fontWeight: 700 }}>{strong} / 2</div>
-          <div style={muted}>WHO: muscle-strengthening on 2 or more days a week.</div>
-        </div>
-        <div style={card}>
-          <b>BMI</b>
-          {b ? (
-            <>
-              <div style={{ fontSize: 28, fontWeight: 700 }}>{b.value}</div>
-              <div>{b.indian} (Asian Indian scale)</div>
-              <div style={muted}>WHO global scale: {b.who}. Indian cut-offs: normal 18–22.9, overweight 23–24.9, obese 25+.</div>
-            </>
-          ) : <div style={muted}>Add your height and weight in your profile.</div>}
-        </div>
+      <section className="hero" style={{ margin: '16px 0 12px', display: 'grid', gap: 10 }}>
+        <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: '#C9DDD0' }}>WHO activity this week</p>
+        <p style={{ margin: 0, fontSize: 30, fontWeight: 800 }}>{who} <span style={{ fontSize: 16, fontWeight: 600, color: '#C9DDD0' }}>of {WHO_WEEKLY_MIN} min</span></p>
+        <div className="bar" style={{ height: 10, background: 'rgba(255,255,255,.14)' }}><span style={{ width: `${Math.min(100, (who / WHO_WEEKLY_MIN) * 100)}%`, background: 'var(--saffron)' }} /></div>
+        <p style={{ margin: 0, fontSize: 13, color: '#C9DDD0' }}>
+          {who >= WHO_WEEKLY_MIN ? 'Weekly minimum reached. WHO suggests 150–300 min.' : `${WHO_WEEKLY_MIN - who} more minutes reaches the WHO weekly minimum.`} Vigorous minutes count twice.
+        </p>
+      </section>
+      <div className="stat-grid" style={{ marginBottom: 12 }}>
+        <section className="stat-card">
+          <h2>Strength days</h2>
+          <p className="stat-value">{strong} <small>/ 2 goal</small></p>
+          <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: strong >= 2 ? '#1F8A4C' : 'var(--muted)' }}>{strong >= 2 ? 'Goal met' : 'WHO: 2 or more days a week'}</p>
+        </section>
+        <section className="stat-card">
+          <h2>BMI</h2>
+          {b ? <>
+            <p className="stat-value">{b.value}</p>
+            <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: b.indian === 'Normal' ? '#1F8A4C' : '#A04E07' }}>{b.indian} (Asian cut-offs)</p>
+          </> : <p className="muted" style={{ margin: 0, fontSize: 13 }}>Add height and weight in Profile.</p>}
+        </section>
       </div>
 
       <div style={grid}>
-        <BarChart title="Weight" unit="kg" labels={labels} values={days.map((d) => log(d)?.weightKg)} line color="#2563eb" />
+        <BarChart title="Weight" unit="kg" labels={labels} values={days.map((d) => log(d)?.weightKg)} line color="#0E7C70" />
         <BarChart title="Steps" unit="steps" labels={labels} values={days.map((d) => log(d)?.steps)} goal={stepGoal} />
-        <BarChart title="Calories burned" unit="kcal" labels={labels} color="#ea580c"
+        <BarChart title="Calories burned" unit="kcal" labels={labels} color="#E89A2B"
           values={days.map((d) => onDay(d).reduce((t, s) => t + s.caloriesBurned, 0) || undefined)} />
-        <BarChart title="Workout time" unit="min" labels={labels} color="#7c3aed"
+        <BarChart title="Workout time" unit="min" labels={labels} color="#6A5ACD"
           values={days.map((d) => Math.round(onDay(d).reduce((t, s) => t + s.durationSec, 0) / 60) || undefined)} />
-        <BarChart title="Sleep" unit="h" labels={labels} values={days.map((d) => log(d)?.sleepHours || undefined)} band={SLEEP_BAND} color="#0891b2" />
-        <BarChart title="Water" unit="ml" labels={labels} values={days.map((d) => log(d)?.waterMl || undefined)} goal={waterGoal} color="#0284c7" />
+        <BarChart title="Sleep" unit="h" labels={labels} values={days.map((d) => log(d)?.sleepHours || undefined)} band={SLEEP_BAND} color="#5B4BC4" />
+        <BarChart title="Water" unit="ml" labels={labels} values={days.map((d) => log(d)?.waterMl || undefined)} goal={waterGoal} color="#2F7FD8" />
       </div>
 
-      <div style={{ ...card, marginTop: 12 }}>
+      <div className="card" style={{ marginTop: 12 }}>
         <h3 style={{ marginTop: 0 }}>Muscles trained this week</h3>
         <BodyMap sets={setsPerMuscle(weekSessions)} />
         <p style={muted}>1 set for each main muscle, ½ for muscles that also work. About 10+ sets per muscle a week builds muscle (ACSM 2026).</p>

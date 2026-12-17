@@ -34,6 +34,7 @@ function toJpeg(file: File): Promise<string> {
 export default function FoodLogger() {
   const session = useSession()
   const meals = useStore('meals')
+  const profile = useStore('profile')
   const [mode, setMode] = useState<'photo' | 'manual'>('photo')
   const [type, setType] = useState<MealType>(defaultType())
   const [draft, setDraft] = useState<Draft>(EMPTY)
@@ -73,10 +74,11 @@ export default function FoodLogger() {
     setAi(null)
   }
 
+  const goal = profile?.targets.calories ?? 2000
   const todays = meals.filter((m) => m.date === today())
   const sum = (k: 'calories' | 'proteinG' | 'carbsG' | 'fatG') => todays.reduce((t, m) => t + m[k], 0)
   const input = (k: keyof Draft, label: string, numeric = true) => (
-    <label style={{ display: 'grid', gap: 4 }}>{label}
+    <label>{label}
       <input value={draft[k]} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} required={k === 'name' || k === 'calories'}
         type={numeric ? 'number' : 'text'} min={0} inputMode={numeric ? 'decimal' : undefined} />
     </label>
@@ -95,9 +97,9 @@ export default function FoodLogger() {
 
       <section className="activity-card" style={{ marginTop: 0 }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <label>Meal <select value={type} onChange={(e) => setType(e.target.value as MealType)}>
-            {TYPES.map((t) => <option key={t} value={t}>{t[0].toUpperCase() + t.slice(1)}</option>)}
-          </select></label>
+          <div role="group" aria-label="Meal" style={{ display: 'flex', gap: 8, flex: '1 1 100%' }}>
+            {TYPES.map((t) => <button type="button" key={t} aria-pressed={type === t} onClick={() => setType(t)} style={{ flex: 1, borderRadius: 22, padding: 0 }}>{t[0].toUpperCase() + t.slice(1)}</button>)}
+          </div>
                     <div role="tablist" aria-label="How to log" style={{ flex: '1 1 260px', margin: 0 }}>
             <button role="tab" aria-selected={mode === 'photo'} onClick={() => { setMode('photo'); setAi(null) }}><Icon name="camera" size={18} />Photo</button>
             <button role="tab" aria-selected={mode === 'manual'} onClick={() => { setMode('manual'); setAi(null) }}><Icon name="edit" size={18} />Type it in</button>
@@ -112,15 +114,16 @@ export default function FoodLogger() {
         )}
         {mode === 'photo' && session && !ai && (
           <div style={{ marginTop: 12 }}>
-            <label style={{ display: 'block', marginBottom: 8 }}>
-              Choose or take a photo of your meal{' '}
-              <input type="file" accept="image/*" capture="environment"
+            <label style={{ display: 'grid', placeItems: 'center', gap: 8, minHeight: photo ? 64 : 180, marginBottom: 12, padding: 16, borderRadius: 20, border: '2px dashed var(--field)', background: 'var(--ground)', textAlign: 'center', cursor: 'pointer' }}>
+              <span className="icon-tile" style={{ width: 48, height: 48, borderRadius: 16, background: 'var(--green-tint)', color: 'var(--green)' }}><Icon name="camera" size={24} /></span>
+              {photo ? 'Retake or choose another photo' : 'Take or choose a photo of your meal'}
+              <input style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }} type="file" accept="image/*" capture="environment"
                 onChange={async (e) => { const f = e.target.files?.[0]; setError(''); if (f) setPhoto(await toJpeg(f).catch((x) => { setError(x.message); return '' })) }} />
             </label>
             {photo && (
               <>
-                <img src={photo} alt="Your meal" style={{ maxWidth: '100%', maxHeight: 280, borderRadius: 12, display: 'block', marginBottom: 8 }} />
-                <button onClick={analyse} disabled={busy}>{busy ? 'Analysing… (5–15 s)' : 'Estimate nutrition'}</button>
+                <img src={photo} alt="Your meal" style={{ maxWidth: '100%', maxHeight: 280, borderRadius: 20, display: 'block', marginBottom: 12, width: '100%', objectFit: 'cover' }} />
+                <button className="btn-primary" style={{ minHeight: 52, width: '100%' }} onClick={analyse} disabled={busy}>{busy ? 'Analysing… (5–15 s)' : <><Icon name="spark" size={18} />Estimate nutrition</>}</button>
               </>
             )}
             <p style={{ fontSize: 13, color: '#829087' }}>The photo is sent to NVIDIA's AI only to estimate nutrition and is not stored.</p>
@@ -144,7 +147,7 @@ export default function FoodLogger() {
               {input('fiberG', 'Fibre (g)')}
             </div>
             <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-              <button>Save meal</button>
+              <button style={{ flex: 1, minHeight: 52 }}>Save to {type}</button>
               {ai && <button type="button" onClick={() => { setAi(null); setDraft(EMPTY) }}>Discard</button>}
             </div>
           </form>
@@ -154,19 +157,21 @@ export default function FoodLogger() {
       </section>
 
       <section className="activity-card">
-        <h2>Today: {sum('calories').toLocaleString('en-IN')} kcal</h2>
-        <p>Protein {sum('proteinG')} g · Carbs {sum('carbsG')} g · Fat {sum('fatG')} g</p>
-        {TYPES.map((t) => {
-          const list = todays.filter((m) => m.type === t)
-          return list.length > 0 && (
-            <div key={t}>
-              <b>{t[0].toUpperCase() + t.slice(1)}</b>
-              <ul>{list.map((m) => <li key={m.id}>{m.name} ({m.servingSize || 'serving'}): {m.calories} kcal{m.source === 'photo' ? ' 📷' : ''}</li>)}</ul>
-            </div>
-          )
-        })}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}>
+          <h2 style={{ margin: 0, fontSize: 17 }}>Today so far</h2>
+          <span className="muted"><b style={{ color: 'var(--ink)', fontSize: 16 }}>{sum('calories').toLocaleString('en-IN')}</b> of {goal.toLocaleString('en-IN')} kcal</span>
+        </div>
+        <div className="bar" style={{ height: 8, margin: '10px 0' }}><span style={{ width: `${Math.min(100, (sum('calories') / goal) * 100)}%`, background: '#E89A2B' }} /></div>
+        <p style={{ margin: '0 0 6px' }}>Protein {sum('proteinG')} g · Carbs {sum('carbsG')} g · Fat {sum('fatG')} g</p>
+        {todays.map((m) => (
+          <div key={m.id} className="list-row">
+            <div style={{ flex: 1, minWidth: 0 }}><p style={{ fontWeight: 600, color: 'var(--ink)', fontSize: 15 }}>{m.name}</p><p style={{ fontSize: 13 }}>{m.type[0].toUpperCase() + m.type.slice(1)}{m.servingSize ? ` · ${m.servingSize}` : ''}</p></div>
+            {m.source === 'photo' && <span className="chip">AI photo</span>}
+            <b style={{ minWidth: 64, textAlign: 'right' }}>{m.calories} <small className="muted">kcal</small></b>
+          </div>
+        ))}
         <Link to="/meals">See all meals</Link>
-        <p>Estimates only; recipes vary. This app cannot detect allergens.</p>
+        <p className="muted" style={{ fontSize: 12 }}>Estimates only; recipes vary. This app cannot detect allergens.</p>
       </section>
     </div>
   )

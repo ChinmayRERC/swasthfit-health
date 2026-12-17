@@ -1,4 +1,5 @@
 // AI Vision Coach (synopsis 5.4–5.5): live pose tracking, rep counting and form cues, all on-device.
+import Icon from '../components/Icon'
 import { DrawingUtils, PoseLandmarker } from '@mediapipe/tasks-vision'
 import { useEffect, useRef, useState } from 'react'
 import { checkForm } from '../lib/ai'
@@ -234,18 +235,32 @@ export default function VisionCoach({ exerciseId: initial = 'squat' }: { exercis
           ))}
         </select>
       </label>
-      <p style={{ opacity: 0.75 }}>
+      <p className="tip" style={{ margin: '12px 0' }}>
         Tip: stand {rule.view === 'side' ? 'side-on to' : 'facing'} the camera, about 2–3 m away, with your whole body in view.
         Video stays on your device.
       </p>
 
-      <div style={{ position: 'relative', background: '#000', borderRadius: 12, overflow: 'hidden', aspectRatio: '4 / 3' }}>
+      <div style={{ position: 'relative', background: '#18261F', borderRadius: 24, overflow: 'hidden', aspectRatio: '4 / 3' }}>
         {/* Mirrored like a selfie camera; the overlay is mirrored the same way so they line up. */}
         <video ref={videoRef} playsInline muted style={{ width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)' }} />
         <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)' }} />
+        {running && (
+          <>
+            <div style={{ position: 'absolute', left: 16, top: 12, color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,.5)' }}>
+              <div style={{ fontSize: 56, lineHeight: 1, fontWeight: 800 }}>{rule.hold ? `${stats.holdSec}s` : stats.reps}</div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: '#C9DDD0' }}>{rule.hold ? 'held' : 'reps'}</div>
+            </div>
+            {!rule.hold && (
+              <div style={{ position: 'absolute', right: 12, top: 12, display: 'grid', gap: 6, justifyItems: 'end' }}>
+                <span style={{ padding: '6px 12px', borderRadius: 999, background: 'rgba(0,0,0,.45)', color: '#fff', fontSize: 13, fontWeight: 700 }}>Angle <span style={{ color: 'var(--saffron)' }}>{stats.angle}°</span></span>
+                <span style={{ padding: '6px 12px', borderRadius: 999, background: 'rgba(0,0,0,.45)', color: '#fff', fontSize: 13, fontWeight: 700 }}>{stats.phase}</span>
+              </div>
+            )}
+          </>
+        )}
         {running && stats.cue && (
-          <div role="status" aria-live="polite" style={{ position: 'absolute', left: 12, right: 12, bottom: 12, padding: '10px 14px',
-            borderRadius: 10, background: 'rgba(0,0,0,.7)', color: '#fff', fontSize: 20, fontWeight: 600, textAlign: 'center' }}>
+          <div role="status" aria-live="polite" style={{ position: 'absolute', left: '50%', bottom: 16, transform: 'translateX(-50%)', maxWidth: 'calc(100% - 24px)', padding: '10px 18px',
+            borderRadius: 999, background: 'var(--saffron)', color: '#2B1A00', fontSize: 17, fontWeight: 800, textAlign: 'center' }}>
             {stats.cue}
           </div>
         )}
@@ -254,26 +269,28 @@ export default function VisionCoach({ exerciseId: initial = 'squat' }: { exercis
         )}
       </div>
 
-      <div style={{ display: 'flex', gap: 24, margin: '12px 0', fontSize: 18 }}>
-        {rule.hold ? <b>Hold: {stats.holdSec} s</b> : <b>Reps: {stats.reps}</b>}
-        {!rule.hold && <span>Partial: {stats.partials}</span>}
-        {!rule.hold && <span>Phase: {stats.phase}</span>}
-        {!rule.hold && <span>Angle: {stats.angle}°</span>}
-        <span style={{ opacity: 0.6 }}>{stats.fps} FPS</span>
-      </div>
+      <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(90px, 1fr))', gap: 8, margin: '12px 0' }}>
+        {(rule.hold ? [['Held', `${stats.holdSec} s`]] : [['Reps', stats.reps], ['Half reps', stats.partials], ['Phase', stats.phase]]).concat([['Speed', `${stats.fps} FPS`]]).map(([k, v]) => (
+          <div key={k} style={{ padding: '10px 12px', borderRadius: 14, background: '#fff', border: '1px solid var(--line)' }}>
+            <dt className="muted" style={{ fontSize: 12, fontWeight: 600 }}>{k}</dt><dd style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>{v}</dd>
+          </div>
+        ))}
+      </dl>
 
       {running ? (
         <>
-          <button onClick={() => stop()}>Stop and save</button>{' '}
-          <button onClick={askAi} disabled={!signedIn || aiBusy} title={signedIn ? 'Sends one photo of this moment to the AI coach' : 'Sign in to use the AI form check'}>
-            {aiBusy ? 'Checking…' : 'Ask AI coach about my form'}
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button className="btn-primary" style={{ flex: '1 1 160px', minHeight: 52 }} onClick={() => stop()}>End and save</button>
+          <button className="btn-soft" style={{ flex: '1 1 220px', minHeight: 52 }} onClick={askAi} disabled={!signedIn || aiBusy} title={signedIn ? 'Sends one photo of this moment to the AI coach' : 'Sign in to use the AI form check'}>
+            {aiBusy ? 'Checking…' : <><Icon name="spark" size={18} />Ask AI about my form</>}
           </button>
-          <p style={{ fontSize: 13, opacity: 0.7 }}>
+          </div>
+          <p className="muted" style={{ fontSize: 13 }}>
             AI form check sends one photo of this moment to the AI coach (nothing is stored). Live tracking never leaves your device.
           </p>
         </>
       ) : (
-        <button className="btn-primary" onClick={start} disabled={status === 'loading'}>Start camera</button>
+        <button className="btn-primary" style={{ minHeight: 52, width: '100%' }} onClick={start} disabled={status === 'loading'}><Icon name="camera" size={18} />Start camera</button>
       )}
       {error && <p role="alert" style={{ color: '#dc2626' }}>{error}</p>}
       {saved && <p>{saved}</p>}

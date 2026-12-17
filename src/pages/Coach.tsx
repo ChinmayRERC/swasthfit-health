@@ -1,4 +1,5 @@
 // AI Coach chat (synopsis 5.7): context-aware answers from LLaMA 3.1 70B, streamed, with voice input and output.
+import Icon from '../components/Icon'
 import { useRef, useState } from 'react'
 import SignIn from '../components/SignIn'
 import { askCoach, type ChatMessage } from '../lib/ai'
@@ -79,7 +80,7 @@ export default function Coach() {
   return (
     <section style={{ maxWidth: 720, margin: '0 auto', padding: '24px 16px' }}>
       <header className="page-header"><div><p className="eyebrow">Ask anything</p><h1>AI Coach</h1></div></header>
-      <p style={{ opacity: 0.7, fontSize: 14 }}>General fitness guidance only, not medical advice. See a doctor for injuries or health conditions.</p>
+      <p className="muted" style={{ fontSize: 13, marginTop: -8 }}>General fitness guidance only, not medical advice. See a doctor for injuries or health conditions.</p>
 
       <div aria-live="polite" style={{ display: 'grid', gap: 8, margin: '12px 0' }}>
         {messages.map((m, i) => (
@@ -93,16 +94,16 @@ export default function Coach() {
 
       {!messages.length && (
         <p style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          {SUGGESTIONS.map((s) => <button key={s} onClick={() => send(s)}>{s}</button>)}
+          {SUGGESTIONS.map((s) => <button type="button" key={s} style={{ borderRadius: 22, fontWeight: 600 }} onClick={() => send(s)}>{s}</button>)}
         </p>
       )}
 
-      <form onSubmit={(e) => { e.preventDefault(); send(input) }} style={{ display: 'flex', gap: 8 }}>
-        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ask about workouts, food, recovery…" aria-label="Message" style={{ flex: 1 }} />
+      <form onSubmit={(e) => { e.preventDefault(); send(input) }} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: 8, borderRadius: 28, background: '#fff', border: '1px solid var(--line)' }}>
+        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ask about food, workouts or sleep" aria-label="Message" style={{ flex: 1, minWidth: 0, border: 0, borderRadius: 22, background: 'var(--ground)' }} />
         {SpeechRecognition && (
-          <button type="button" onClick={listen} disabled={busy || listening} aria-label="Speak your question">{listening ? 'Listening…' : '🎤'}</button>
+          <button type="button" onClick={listen} disabled={busy || listening} aria-label="Speak your question" style={{ width: 48, padding: 0, borderRadius: 24 }}>{listening ? '…' : <Icon name="mic" />}</button>
         )}
-        <button disabled={busy || !input.trim()}>Send</button>
+        <button disabled={busy || !input.trim()} aria-label="Send" style={{ width: 48, minHeight: 48, padding: 0, borderRadius: 24 }}><Icon name="send" /></button>
       </form>
       <label style={{ display: 'block', marginTop: 8 }}>
         <input type="checkbox" checked={speak} onChange={(e) => setSpeak(e.target.checked)} /> Read answers aloud
