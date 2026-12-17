@@ -34,10 +34,10 @@ export default function Progress() {
   return (
     <section style={page}>
       <div style={{ ...row, justifyContent: 'space-between' }}>
-        <h2 style={{ margin: 0 }}>Progress</h2>
-        <div style={row} role="group" aria-label="Range">
+        <div><p className="eyebrow" style={{ margin: 0 }}>Your trends</p><h1 style={{ margin: 0 }}>Progress</h1></div>
+        <div role="tablist" aria-label="Range" style={{ margin: 0, minWidth: 220 }}>
           {([7, 30] as const).map((n) => (
-            <button key={n} onClick={() => setRange(n)} aria-pressed={range === n} style={{ fontWeight: range === n ? 700 : 400 }}>{n} days</button>
+            <button key={n} role="tab" aria-selected={range === n} onClick={() => setRange(n)}>{n} days</button>
           ))}
         </div>
       </div>

@@ -219,8 +219,8 @@ export default function VisionCoach({ exerciseId: initial = 'squat' }: { exercis
 
   const running = status === 'running'
   return (
-    <section style={{ maxWidth: 720, margin: '0 auto', padding: 16 }}>
-      <h2>AI Vision Coach</h2>
+    <section style={{ maxWidth: 720, margin: '0 auto', padding: '24px 16px' }}>
+      <header className="page-header"><div><p className="eyebrow">Real-time form check</p><h1>Vision Coach</h1></div></header>
 
       <label>
         Exercise{' '}
@@ -273,7 +273,7 @@ export default function VisionCoach({ exerciseId: initial = 'squat' }: { exercis
           </p>
         </>
       ) : (
-        <button onClick={start} disabled={status === 'loading'}>Start camera</button>
+        <button className="btn-primary" onClick={start} disabled={status === 'loading'}>Start camera</button>
       )}
       {error && <p role="alert" style={{ color: '#dc2626' }}>{error}</p>}
       {saved && <p>{saved}</p>}

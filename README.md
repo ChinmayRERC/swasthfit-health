@@ -70,3 +70,7 @@ Keys: `profile`, `meals`, `workouts`, `sessions`, `logs`. Data stays on the devi
 2. Pull `main` before you start, merge into `main` often, and never push broken builds (`npm run build` must pass).
 3. Announce any change to `src/types` or `src/lib/store.ts` in the team group before merging.
 4. Never put API keys in `src/`. Keys live only in Supabase Edge Function secrets.
+
+## UI design
+
+The screens follow the design canvas "SwasthFit app UI" (https://claude.ai/artifact/Ge1PZZVBMt7UnSmmz4D3RV). Colours, type and component styles live as CSS variables and classes in `src/index.css` (`.card`, `.hero`, `.tip`, `.chip`, `.btn-primary`, `.btn-soft`); icons in `src/components/Icon.tsx`. Use these instead of new inline colours.
