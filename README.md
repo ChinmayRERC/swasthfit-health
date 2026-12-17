@@ -31,7 +31,7 @@ After any web change, run `npm run android` again (or `npx cap sync android`).
 
 ## Stack (as in the synopsis)
 
-React 19 · TypeScript 5.8 · Vite 7 · PWA (vite-plugin-pwa) · Supabase (Auth, PostgreSQL with RLS, Deno Edge Functions) · MediaPipe Pose Landmarker Lite · NVIDIA API (LLaMA 3.1 70B, Nemotron Nano 12B VL) · Render · Capacitor.
+React 19 · TypeScript 5.8 · Vite 7 · PWA (vite-plugin-pwa) · Supabase (Auth, PostgreSQL with RLS, Deno Edge Functions) · MediaPipe Pose Landmarker Lite · Google Gemini API (Gemini 3.8 Flash for chat and photos, Gemini Live 1 for the hands-free voice coach) · Render · Capacitor.
 
 ## Folders and owners
 

@@ -151,3 +151,21 @@ progress { width: 100%; height: 10px; accent-color: var(--green); }
 label > input:not([type='checkbox']):not([type='radio']):not([type='file']), label > select { display: block; width: 100%; margin-top: 6px; }
 label:has(> input[type='checkbox']), label:has(> input[type='radio']) { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
 .exercise-card { white-space: normal; display: flex; align-items: center; gap: 14px; padding: 14px; text-align: left; min-height: 0; height: auto; border-radius: 18px; border: 1px solid var(--line); background: #fff; font-weight: 400; justify-content: flex-start; }
+
+/* Hands-free voice coach (VoiceCoach.tsx) */
+.voice-fab { position: fixed; right: 20px; bottom: 20px; z-index: 40; display: flex; align-items: center; gap: 8px; border-radius: 28px; min-height: 52px; padding: 0 20px; font-weight: 700; box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); }
+.voice-panel { position: fixed; right: 20px; bottom: 20px; z-index: 40; width: min(360px, calc(100vw - 40px)); display: grid; gap: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.18); }
+.voice-dot { width: 12px; height: 12px; border-radius: 50%; background: #9aa59d; }
+.voice-dot.listening { background: var(--green); animation: voice-pulse 1.4s ease-in-out infinite; }
+.voice-dot.speaking { background: #2563eb; animation: voice-pulse 0.7s ease-in-out infinite; }
+.voice-dot.connecting { background: #d97706; }
+.voice-dot.error { background: #dc2626; }
+.voice-line { margin: 0; font-size: 14px; }
+.voice-line.you { color: var(--muted); }
+@keyframes voice-pulse { 50% { transform: scale(1.4); opacity: 0.6; } }
+@media (prefers-reduced-motion: reduce) { .voice-dot { animation: none !important; } }
+@media (max-width: 600px) {
+  .voice-fab, .voice-panel { bottom: 100px; right: 12px; }
+  .voice-fab span { display: none; }
+  .voice-fab { padding: 0; width: 56px; justify-content: center; }
+}

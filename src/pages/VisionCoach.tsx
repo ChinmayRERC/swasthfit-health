@@ -2,6 +2,7 @@
 import Icon from '../components/Icon'
 import { DrawingUtils, PoseLandmarker } from '@mediapipe/tasks-vision'
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { checkForm } from '../lib/ai'
 import { createLandmarker } from '../lib/landmarker'
 import { EXERCISES, findRule, type ExerciseRule } from '../lib/exercises'
@@ -39,8 +40,10 @@ interface Run {
   fps: number
 }
 
-export default function VisionCoach({ exerciseId: initial = 'squat' }: { exerciseId?: string }) {
-  const [exerciseId, setExerciseId] = useState(initial)
+export default function VisionCoach({ exerciseId: initial }: { exerciseId?: string }) {
+  // The voice coach opens /vision-coach?exercise=<id>&autostart=1
+  const [params] = useSearchParams()
+  const [exerciseId, setExerciseId] = useState(() => [initial, params.get('exercise')].find((id) => id && findRule(id)) ?? 'squat')
   const [status, setStatus] = useState<'idle' | 'loading' | 'running'>('idle')
   const [error, setError] = useState('')
   const [stats, setStats] = useState<Stats>(EMPTY)
@@ -54,6 +57,22 @@ export default function VisionCoach({ exerciseId: initial = 'squat' }: { exercis
   const rule = findRule(exerciseId)!
 
   useEffect(() => () => stop(false), []) // release the camera when leaving the page
+
+  // Voice coach: "check my squat form" picks the exercise and starts the camera hands-free.
+  const autostart = useRef(false)
+  useEffect(() => {
+    const id = params.get('exercise')
+    if (run.current) return
+    if (id && findRule(id)) setExerciseId(id)
+    if (params.get('autostart')) autostart.current = true
+  }, [params])
+  useEffect(() => {
+    if (!autostart.current || run.current) return
+    const wanted = params.get('exercise')
+    if (wanted && findRule(wanted) && wanted !== exerciseId) return // wait for the exercise switch to render
+    autostart.current = false
+    void start() // runs after the render that picked the exercise, so start() sees the right rule
+  }, [exerciseId, params])
 
   async function start() {
     setError('')

@@ -2,6 +2,7 @@
 import { Outlet } from 'react-router-dom'
 import Sidebar from './Sidebar'
 import BottomNavigation from './BottomNavigation'
+import VoiceCoach from './VoiceCoach'
 
 export default function AppLayout() {
   return (
@@ -12,6 +13,7 @@ export default function AppLayout() {
         <Outlet />
       </main>
 
+      <VoiceCoach />
       <BottomNavigation />
     </div>
   )

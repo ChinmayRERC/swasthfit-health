@@ -1,10 +1,10 @@
-// AI Coach chat (synopsis 5.7): context-aware answers from LLaMA 3.1 70B, streamed, with voice input and output.
+// AI Coach chat (synopsis 5.7): context-aware answers from Google Gemini, streamed. Hands-free voice: VoiceCoach.
 import Icon from '../components/Icon'
 import { useRef, useState } from 'react'
 import SignIn from '../components/SignIn'
-import { askCoach, type ChatMessage } from '../lib/ai'
-import { get, getLog } from '../lib/store'
+import { askCoach, coachContext, type ChatMessage } from '../lib/ai'
 import { useSession } from '../lib/supabase'
+import { startVoice } from '../lib/voice'
 
 const SUGGESTIONS = ['What should I eat after a workout?', 'How do I fix knee pain during squats?', 'Make me a 20-minute home workout']
 
@@ -12,17 +12,6 @@ const SUGGESTIONS = ['What should I eat after a workout?', 'How do I fix knee pa
 type Recognition = { lang: string; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onend: () => void; start(): void }
 const SpeechRecognition = (window as unknown as Record<string, new () => Recognition>).SpeechRecognition ??
   (window as unknown as Record<string, new () => Recognition>).webkitSpeechRecognition
-
-/** What the coach knows about the user: profile, today, last week of meals, recent workouts. */
-function userContext() {
-  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10)
-  return {
-    profile: get('profile'),
-    today: getLog(),
-    recentMeals: get('meals').filter((m) => m.date >= weekAgo).map(({ date, name, calories, proteinG }) => ({ date, name, calories, proteinG })),
-    recentWorkouts: get('sessions').slice(-5).map(({ date, sets, durationSec }) => ({ date, durationSec, sets })),
-  }
-}
 
 export default function Coach() {
   const session = useSession()
@@ -42,7 +31,7 @@ export default function Coach() {
     setError('')
     setBusy(true)
     try {
-      const answer = await askCoach(history, userContext(), (soFar) => {
+      const answer = await askCoach(history, coachContext(), (soFar) => {
         setMessages([...history, { role: 'assistant', content: soFar }])
         endRef.current?.scrollIntoView({ block: 'end' })
       })
@@ -81,6 +70,10 @@ export default function Coach() {
     <section style={{ maxWidth: 720, margin: '0 auto', padding: '24px 16px' }}>
       <header className="page-header"><div><p className="eyebrow">Ask anything</p><h1>AI Coach</h1></div></header>
       <p className="muted" style={{ fontSize: 13, marginTop: -8 }}>General fitness guidance only, not medical advice. See a doctor for injuries or health conditions.</p>
+      <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <p style={{ margin: 0, flex: 1, minWidth: 200 }}><b>Hands-free voice coach.</b> Just talk: it answers out loud and can log meals, water, sleep and steps, open pages or start a form check.</p>
+        <button type="button" className="btn-primary" onClick={startVoice}><Icon name="mic" /> Start talking</button>
+      </div>
 
       <div aria-live="polite" style={{ display: 'grid', gap: 8, margin: '12px 0' }}>
         {messages.map((m, i) => (
