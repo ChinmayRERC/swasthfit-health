@@ -38,8 +38,8 @@ interface Run {
   fps: number
 }
 
-export default function VisionCoach() {
-  const [exerciseId, setExerciseId] = useState('squat')
+export default function VisionCoach({ exerciseId: initial = 'squat' }: { exerciseId?: string }) {
+  const [exerciseId, setExerciseId] = useState(initial)
   const [status, setStatus] = useState<'idle' | 'loading' | 'running'>('idle')
   const [error, setError] = useState('')
   const [stats, setStats] = useState<Stats>(EMPTY)
