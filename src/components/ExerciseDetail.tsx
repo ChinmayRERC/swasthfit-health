@@ -4,9 +4,69 @@ import type { WorkoutItem } from '../types'
 import { findExercise, GENERAL_SAFETY, itemFor, MUSCLES } from '../lib/library'
 import { get, newId, upsert, useStore } from '../lib/store'
 import { kcal } from '../lib/workout'
+import { DEMOS, embedUrl, searchUrl, thumbnailUrl, watchUrl } from '../lib/demos'
 import { card, chip, muted, row } from './ui'
 
 const muscleName = (id: string) => MUSCLES.find((m) => m.id === id)?.label ?? id
+
+/** Real-person demo: the video's own photo until tapped, then the YouTube player (privacy-enhanced). */
+function DemoVideo({ id, name }: { id: string; name: string }) {
+  const demo = DEMOS[id]
+  const [playing, setPlaying] = useState(false)
+  const more = (
+    <a href={searchUrl(name)} target="_blank" rel="noreferrer">
+      {demo ? 'More demos on YouTube ↗' : '▶ Watch real demos on YouTube ↗'}
+    </a>
+  )
+  if (!demo) return <p style={{ marginTop: 0 }}>{more}</p>
+
+  const frame = {
+    position: 'relative' as const, width: '100%', maxWidth: 640, aspectRatio: '16 / 9',
+    borderRadius: 12, overflow: 'hidden', background: '#000',
+  }
+  return (
+    <figure style={{ margin: '0 0 12px' }}>
+      <div style={frame}>
+        {playing ? (
+          <iframe
+            src={embedUrl(demo.video)}
+            title={`${name} demo video by ${demo.channel}`}
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0 }}
+          />
+        ) : (
+          <button
+            onClick={() => setPlaying(true)}
+            aria-label={`Play ${name} demo video`}
+            style={{ position: 'absolute', inset: 0, padding: 0, border: 0, background: 'none', cursor: 'pointer' }}
+          >
+            <img
+              src={thumbnailUrl(demo.video)}
+              alt={`${name} demonstrated by ${demo.channel}`}
+              loading="lazy"
+              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+            />
+            <span
+              aria-hidden
+              style={{
+                position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)',
+                width: 64, height: 64, borderRadius: '50%', background: 'rgba(0,0,0,.65)', color: '#fff',
+                display: 'grid', placeItems: 'center', fontSize: 28,
+              }}
+            >
+              ▶
+            </span>
+          </button>
+        )}
+      </div>
+      <figcaption style={{ ...muted, marginTop: 6 }}>
+        Demo by <a href={watchUrl(demo.video)} target="_blank" rel="noreferrer">{demo.channel} on YouTube</a> · {more}
+      </figcaption>
+    </figure>
+  )
+}
 
 interface Props {
   id: string
@@ -57,6 +117,8 @@ export default function ExerciseDetail({ id, onBack, onStart, onCoach }: Props) 
         <span style={chip}>{e.equipment.join(', ')}</span>
         {e.hasFormCoach && <span style={chip}>AI coach</span>}
       </div>
+
+      <DemoVideo key={e.id} id={e.id} name={e.name} />
 
       <div style={{ ...card, marginBottom: 12 }}>
         <div><b>Suggested:</b> {rxText}</div>
