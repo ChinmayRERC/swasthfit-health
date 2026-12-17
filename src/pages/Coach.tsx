@@ -71,7 +71,7 @@ export default function Coach() {
       <header className="page-header"><div><p className="eyebrow">Ask anything</p><h1>AI Coach</h1></div></header>
       <p className="muted" style={{ fontSize: 13, marginTop: -8 }}>General fitness guidance only, not medical advice. See a doctor for injuries or health conditions.</p>
       <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <p style={{ margin: 0, flex: 1, minWidth: 200 }}><b>Hands-free voice coach.</b> Just talk: it answers out loud and can log meals, water, sleep and steps, open pages or start a form check.</p>
+        <p style={{ margin: 0, flex: 1, minWidth: 200 }}><b>Hands-free voice coach.</b> Just talk: it answers out loud, logs meals, water, sleep and steps, and can take you anywhere in the app: “open push-ups”, “start day 2 of the beginner program”, “tap Save”.</p>
         <button type="button" className="btn-primary" onClick={startVoice}><Icon name="mic" /> Start talking</button>
       </div>
 

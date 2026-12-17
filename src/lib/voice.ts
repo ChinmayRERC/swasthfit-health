@@ -1,9 +1,12 @@
-// Hands-free voice coach: speech-to-speech with Google Gemini Live, plus tools that let the coach drive the app
-// (log meals, water, sleep, steps and weight; read today's summary; open pages; start a camera form check).
+// Hands-free voice coach: speech-to-speech with Google Gemini Live, plus tools that let the coach drive the whole app
+// (log meals, water, sleep, steps and weight; read today's summary; open pages, exercises and workouts; and see, tap,
+// type and scroll on any screen via screen.ts).
 // Audio goes straight from the browser to Google using a short-lived token from the live-token Edge Function.
 import type { FunctionCall, FunctionDeclaration, LiveServerMessage, Session } from '@google/genai'
 import { coachContext, liveToken } from './ai'
 import { EXERCISES } from './exercises'
+import { LIBRARY, PROGRAMS } from './library'
+import { readScreen, scroll, tap, typeInto } from './screen'
 import { get, getLog, newId, today, updateLog, upsert } from './store'
 import type { MealType } from '../types'
 
@@ -14,6 +17,7 @@ export interface Snapshot { state: VoiceState; muted: boolean; lines: Line[]; er
 const PAGES: Record<string, string> = {
   today: '/', food: '/food', meal_history: '/meals', workouts: '/workouts', yoga: '/yoga', routines: '/routines',
   vision_coach: '/vision-coach', coach_chat: '/coach', progress: '/progress', profile: '/profile',
+  privacy_policy: '/privacy', medical_disclaimer: '/disclaimer',
 }
 
 // ---------- state shared with the UI ----------
@@ -89,6 +93,62 @@ const TOOLS: FunctionDeclaration[] = [
     parameters: { type: 'OBJECT', required: ['exercise'], properties: { exercise: { type: S, enum: EXERCISES.map((e) => e.id) } } },
   },
   {
+    name: 'read_screen',
+    description: 'See what is on the screen now: page, headings, text, alerts and every button, link, tab, text box and dropdown, numbered. Call it before tapping when unsure, and after opening a page if the user asks what is there.',
+    parameters: { type: 'OBJECT', properties: {} },
+  },
+  {
+    name: 'tap',
+    description: 'Tap a button, link, tab, checkbox or expander on the screen, by its number from read_screen or by its name. Taps that delete or sign out need the user to say yes first; then pass confirmed: true.',
+    parameters: {
+      type: 'OBJECT',
+      properties: { index: { type: N }, name: { type: S, description: 'Visible name, e.g. "Start camera" or "Save"' }, confirmed: { type: 'BOOLEAN' } },
+    },
+  },
+  {
+    name: 'type_text',
+    description: 'Type into a text box, or choose an option in a dropdown, by its number from read_screen or its name. Replaces what is there.',
+    parameters: {
+      type: 'OBJECT', required: ['text'],
+      properties: { index: { type: N }, name: { type: S, description: 'Field name, e.g. "Search" or "Weight (kg)"' }, text: { type: S } },
+    },
+  },
+  {
+    name: 'scroll',
+    description: 'Scroll the screen.',
+    parameters: { type: 'OBJECT', required: ['direction'], properties: { direction: { type: S, enum: ['down', 'up', 'top', 'bottom'] } } },
+  },
+  {
+    name: 'go_back',
+    description: 'Go back to the previous screen.',
+    parameters: { type: 'OBJECT', properties: {} },
+  },
+  {
+    name: 'find_in_library',
+    description: "Search exercises, yoga poses, ready-made programs and the user's saved routines by name, muscle, equipment or goal. Returns ids for open_exercise and start_workout.",
+    parameters: {
+      type: 'OBJECT', required: ['query'],
+      properties: { query: { type: S, description: 'e.g. "push up", "abs", "dumbbell", "surya namaskar", "beginner program"' } },
+    },
+  },
+  {
+    name: 'open_exercise',
+    description: 'Open the detail page (steps, tips, safety) of an exercise or yoga pose. Get the id from find_in_library.',
+    parameters: { type: 'OBJECT', required: ['id'], properties: { id: { type: S } } },
+  },
+  {
+    name: 'start_workout',
+    description: "Start the guided timer player for one exercise, a day of a ready-made program, or one of the user's saved routines. Get ids from find_in_library.",
+    parameters: {
+      type: 'OBJECT', required: ['type', 'id'],
+      properties: {
+        type: { type: S, enum: ['exercise', 'program', 'my_routine'] },
+        id: { type: S },
+        day: { type: N, description: 'Program day number, starting at 1 (default 1)' },
+      },
+    },
+  },
+  {
     name: 'end_conversation',
     description: 'End the voice session when the user says goodbye or asks you to stop listening.',
     parameters: { type: 'OBJECT', properties: {} },
@@ -96,6 +156,31 @@ const TOOLS: FunctionDeclaration[] = [
 ].map((t) => ({ ...t, behavior: 'BLOCKING' })) as unknown as FunctionDeclaration[]
 
 const n = (v: unknown) => Math.max(0, Math.round(Number(v) || 0))
+const num = (v: unknown) => (v == null || v === '' ? undefined : Number(v))
+const str = (v: unknown) => (v == null ? undefined : String(v))
+
+function findInLibrary(query: string) {
+  const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  const q = norm(query)
+  const all = q.split(' ').filter(Boolean)
+  const words = all.filter((w) => w.length > 2).map((w) => w.replace(/s$/, '')) // "up", "a" match too much
+  if (!words.length) words.push(...all)
+  // Whole phrase in the text scores highest, then how many words appear.
+  const hits = (text: string) => {
+    const t = norm(text)
+    const found = words.filter((w) => t.includes(w)).length
+    return found < words.length && words.length > 1 && found <= words.length / 2 ? 0 : found + (t.includes(q) ? 10 : 0)
+  }
+  const rank = <T,>(list: T[], text: (x: T) => string) =>
+    list.map((x) => ({ x, score: hits(text(x)) })).filter((r) => r.score).sort((a, b) => b.score - a.score).map((r) => r.x)
+  return {
+    exercises: rank(LIBRARY, (e) => [e.name, e.id, e.category, e.kind, e.difficulty, ...e.primary, ...e.equipment].join(' '))
+      .slice(0, 8).map((e) => ({ id: e.id, name: e.name, kind: e.kind, difficulty: e.difficulty, equipment: e.equipment, formCheck: e.hasFormCoach })),
+    programs: rank(PROGRAMS, (p) => `${p.name} ${p.description} ${p.days.map((d) => d.label).join(' ')} program plan`)
+      .slice(0, 4).map((p) => ({ id: p.id, name: p.name, days: p.days.map((d, i) => `${i + 1}: ${d.label}`) })),
+    myRoutines: rank(get('workouts'), (w) => `${w.name} my routine saved`).slice(0, 5).map((w) => ({ id: w.id, name: w.name, days: w.days })),
+  }
+}
 const mealTypeNow = (): MealType => {
   const h = new Date().getHours()
   return h < 11 ? 'breakfast' : h < 16 ? 'lunch' : h < 19 ? 'snack' : 'dinner'
@@ -112,7 +197,8 @@ function todaySummary() {
   }
 }
 
-function runTool(call: FunctionCall): Record<string, unknown> {
+/** Runs one coach tool call. Exported so the tools can be tried from the console in development. */
+export function runTool(call: FunctionCall): Record<string, unknown> {
   const a = (call.args ?? {}) as Record<string, unknown>
   switch (call.name) {
     case 'log_meal': {
@@ -150,6 +236,45 @@ function runTool(call: FunctionCall): Record<string, unknown> {
       go(`/vision-coach?exercise=${ex.id}&autostart=1`)
       return { ok: true, exercise: ex.name }
     }
+    case 'read_screen':
+      return readScreen()
+    case 'tap':
+      return tap({ index: num(a.index), name: str(a.name), confirmed: a.confirmed === true })
+    case 'type_text':
+      return typeInto({ index: num(a.index), name: str(a.name), text: String(a.text ?? '') })
+    case 'scroll':
+      return scroll(String(a.direction))
+    case 'go_back':
+      history.back()
+      return { ok: true }
+    case 'find_in_library':
+      return findInLibrary(String(a.query ?? ''))
+    case 'open_exercise': {
+      const ex = LIBRARY.find((e) => e.id === a.id)
+      if (!ex) return { ok: false, error: 'unknown id; use find_in_library' }
+      go(`${ex.kind === 'yoga' ? '/yoga' : '/workouts'}?exercise=${ex.id}`)
+      return { ok: true, opened: ex.name }
+    }
+    case 'start_workout': {
+      const id = String(a.id ?? '')
+      if (a.type === 'exercise') {
+        const ex = LIBRARY.find((e) => e.id === id)
+        if (!ex) return { ok: false, error: 'unknown exercise id' }
+        go(`/workouts?start=exercise:${id}`)
+        return { ok: true, started: ex.name }
+      }
+      if (a.type === 'program') {
+        const prog = PROGRAMS.find((p) => p.id === id)
+        const day = Math.max(1, Math.round(Number(a.day) || 1))
+        if (!prog?.days[day - 1]) return { ok: false, error: `unknown program or day; it has ${prog?.days.length ?? 0} days` }
+        go(`/routines?start=program:${id}:${day - 1}`)
+        return { ok: true, started: `${prog.name}: ${prog.days[day - 1].label}` }
+      }
+      const w = get('workouts').find((x) => x.id === id)
+      if (!w?.items.length) return { ok: false, error: 'unknown or empty routine' }
+      go(`/routines?start=workout:${id}`)
+      return { ok: true, started: w.name }
+    }
     case 'end_conversation':
       setTimeout(stopVoice, 2500) // let the goodbye finish playing
       return { ok: true }
@@ -161,7 +286,8 @@ function runTool(call: FunctionCall): Record<string, unknown> {
 function instructions() {
   return `You are SwasthFit Coach, a friendly, hands-free voice fitness and nutrition coach for Indian users. You are NOT a doctor.
 - Speak naturally and briefly (1–3 sentences). Reply in the language the user speaks (English, Hindi, Kannada, etc.).
-- You can act in the app with your tools: log meals the user ate, update water/sleep/steps/weight, read today's summary, open screens, and start a camera form check. Use them whenever the user asks, then confirm in one short sentence.
+- You can operate the whole app by voice. Logging: log_meal, update_daily_log, get_today_summary. Going places: open_page, open_exercise, start_workout (find ids with find_in_library), start_form_check, go_back. Anything else on screen: read_screen to see it, then tap, type_text or scroll. Act whenever the user asks, then confirm in one short sentence.
+- The user cannot see your tool calls: after navigating, say where you are. If a tap needs confirmation, ask the user first.
 - When logging food, estimate realistic portions and nutrition yourself; ask only if the food is unclear.
 - Give practical, safe, encouraging advice on workouts, form, Indian and global food, sleep and recovery, using the user's data below.
 - Never diagnose, prescribe medicines, or advise on medical conditions, injuries, pregnancy or eating disorders: tell the user to see a doctor.
