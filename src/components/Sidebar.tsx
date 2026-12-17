@@ -1,16 +1,17 @@
 import { NavLink } from 'react-router-dom'
+import Icon from './Icon'
 
 export const NAV = [
-  { to: '/', label: 'Today', icon: '⌂' },
-  { to: '/food', label: 'Food Logger', icon: '🍽' },
-  { to: '/meals', label: 'Meal History', icon: '▤' },
-  { to: '/workouts', label: 'Workouts', icon: '🏋' },
-  { to: '/yoga', label: 'Yoga', icon: '🧘' },
-  { to: '/routines', label: 'Routines', icon: '🗓' },
-  { to: '/vision-coach', label: 'Vision Coach', icon: '◉' },
-  { to: '/coach', label: 'AI Coach', icon: '💬' },
-  { to: '/progress', label: 'Progress', icon: '📈' },
-  { to: '/profile', label: 'Profile', icon: '♙' },
+  { to: '/', label: 'Today', icon: 'home' },
+  { to: '/food', label: 'Food logger', icon: 'food' },
+  { to: '/meals', label: 'Meal history', icon: 'list' },
+  { to: '/workouts', label: 'Workouts', icon: 'dumbbell' },
+  { to: '/yoga', label: 'Yoga', icon: 'yoga' },
+  { to: '/routines', label: 'Routines', icon: 'cal' },
+  { to: '/vision-coach', label: 'Vision Coach', icon: 'scan' },
+  { to: '/coach', label: 'AI Coach', icon: 'msg' },
+  { to: '/progress', label: 'Progress', icon: 'chart' },
+  { to: '/profile', label: 'Profile', icon: 'user' },
 ]
 
 export default function Sidebar() {
@@ -29,13 +30,13 @@ export default function Sidebar() {
       <nav className="sidebar-links" aria-label="Main">
         {NAV.map((link) => (
           <NavLink key={link.to} to={link.to} end={link.to === '/'} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-            <span className="nav-icon" aria-hidden="true">{link.icon}</span>
+            <Icon name={link.icon} />
             {link.label}
           </NavLink>
         ))}
       </nav>
 
-      <div className="sidebar-footer">Your wellness journey starts here.</div>
+      <div className="sidebar-footer">Your data stays on this device unless you sign in to sync.</div>
     </aside>
   )
 }

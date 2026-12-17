@@ -1,6 +1,7 @@
 // Food logger (synopsis 5.6): manual entry by meal type, or photo -> AI estimate -> review -> save.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import Icon from '../components/Icon'
 import SignIn from '../components/SignIn'
 import { recognizeFood } from '../lib/ai'
 import { newId, today, upsert, useStore } from '../lib/store'
@@ -87,7 +88,7 @@ export default function FoodLogger() {
       <header className="page-header">
         <div>
           <p className="eyebrow">NUTRITION</p>
-          <h1>Food Logger</h1>
+          <h1>Log food</h1>
           <p>Snap a photo or type it in. Tuned for Indian and global dishes.</p>
         </div>
       </header>
@@ -97,9 +98,10 @@ export default function FoodLogger() {
           <label>Meal <select value={type} onChange={(e) => setType(e.target.value as MealType)}>
             {TYPES.map((t) => <option key={t} value={t}>{t[0].toUpperCase() + t.slice(1)}</option>)}
           </select></label>
-          <span style={{ flex: 1 }} />
-          <button onClick={() => { setMode('photo'); setAi(null) }} aria-pressed={mode === 'photo'} style={{ fontWeight: mode === 'photo' ? 700 : 400 }}>📷 Photo</button>
-          <button onClick={() => { setMode('manual'); setAi(null) }} aria-pressed={mode === 'manual'} style={{ fontWeight: mode === 'manual' ? 700 : 400 }}>✏️ Manual</button>
+                    <div role="tablist" aria-label="How to log" style={{ flex: '1 1 260px', margin: 0 }}>
+            <button role="tab" aria-selected={mode === 'photo'} onClick={() => { setMode('photo'); setAi(null) }}><Icon name="camera" size={18} />Photo</button>
+            <button role="tab" aria-selected={mode === 'manual'} onClick={() => { setMode('manual'); setAi(null) }}><Icon name="edit" size={18} />Type it in</button>
+          </div>
         </div>
 
         {mode === 'photo' && !session && (
@@ -128,7 +130,7 @@ export default function FoodLogger() {
         {showForm && (
           <form onSubmit={save} style={{ marginTop: 12 }}>
             {ai && (
-              <p style={{ background: '#dcefe0', padding: 10, borderRadius: 10 }}>
+              <p className="tip">
                 AI estimate ({Math.round(ai.confidence * 100)}% confident). {ai.notes} <b>Check and correct the values before saving.</b>
               </p>
             )}

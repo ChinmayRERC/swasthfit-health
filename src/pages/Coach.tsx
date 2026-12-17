@@ -69,22 +69,22 @@ export default function Coach() {
 
   if (!session)
     return (
-      <section style={{ maxWidth: 720, margin: '0 auto', padding: 16 }}>
-        <h2>AI Coach</h2>
+      <section style={{ maxWidth: 720, margin: '0 auto', padding: '24px 16px' }}>
+        <header className="page-header"><div><p className="eyebrow">Ask anything</p><h1>AI Coach</h1></div></header>
         <p>Sign in to chat with the AI coach.</p>
         <SignIn />
       </section>
     )
 
   return (
-    <section style={{ maxWidth: 720, margin: '0 auto', padding: 16 }}>
-      <h2>AI Coach</h2>
+    <section style={{ maxWidth: 720, margin: '0 auto', padding: '24px 16px' }}>
+      <header className="page-header"><div><p className="eyebrow">Ask anything</p><h1>AI Coach</h1></div></header>
       <p style={{ opacity: 0.7, fontSize: 14 }}>General fitness guidance only, not medical advice. See a doctor for injuries or health conditions.</p>
 
       <div aria-live="polite" style={{ display: 'grid', gap: 8, margin: '12px 0' }}>
         {messages.map((m, i) => (
-          <p key={i} style={{ margin: 0, padding: '8px 12px', borderRadius: 10, whiteSpace: 'pre-wrap', justifySelf: m.role === 'user' ? 'end' : 'start',
-            background: m.role === 'user' ? '#16a34a' : 'rgba(127,127,127,.15)', color: m.role === 'user' ? '#fff' : 'inherit', maxWidth: '85%' }}>
+          <p key={i} style={{ margin: 0, padding: '12px 14px', borderRadius: 18, whiteSpace: 'pre-wrap', justifySelf: m.role === 'user' ? 'end' : 'start',
+            background: m.role === 'user' ? 'var(--green)' : '#fff', border: m.role === 'user' ? 0 : '1px solid var(--line)', color: m.role === 'user' ? '#fff' : 'inherit', maxWidth: '85%' }}>
             {m.content || '…'}
           </p>
         ))}

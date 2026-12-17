@@ -6,7 +6,7 @@ import ExerciseDetail from '../components/ExerciseDetail'
 import ExploreList from '../components/ExploreList'
 import RoutinePlanner from '../components/RoutinePlanner'
 import WorkoutPlayer from '../components/WorkoutPlayer'
-import { page, row } from '../components/ui'
+import { page } from '../components/ui'
 import VisionCoach from './VisionCoach'
 
 type Tab = 'exercise' | 'yoga' | 'routines'
@@ -17,7 +17,7 @@ type View =
   | { name: 'coach'; id: string }
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'exercise', label: 'Workouts' },
+  { id: 'exercise', label: 'Exercises' },
   { id: 'yoga', label: 'Yoga' },
   { id: 'routines', label: 'Routines' },
 ]
@@ -32,7 +32,7 @@ export default function Workouts({ tab: initial = 'exercise' }: { tab?: Tab }) {
   if (view.name === 'coach')
     return (
       <div style={page}>
-        <button onClick={() => setView({ name: 'detail', id: view.id })}>← Back</button>
+        <button type="button" onClick={() => setView({ name: 'detail', id: view.id })}>← Back</button>
         <VisionCoach exerciseId={view.id} />
       </div>
     )
@@ -43,10 +43,10 @@ export default function Workouts({ tab: initial = 'exercise' }: { tab?: Tab }) {
         <ExerciseDetail id={view.id} onBack={back} onStart={start} onCoach={(id) => setView({ name: 'coach', id })} />
       ) : (
         <>
-          <div role="tablist" style={{ ...row, marginBottom: 12 }}>
+          <header className="page-header"><div><p className="eyebrow">Move</p><h1>Workouts</h1></div></header>
+          <div role="tablist" aria-label="Library">
             {TABS.map((t) => (
-              <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-                style={{ fontWeight: tab === t.id ? 700 : 400, borderBottom: tab === t.id ? '2px solid #16a34a' : undefined }}>
+              <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
                 {t.label}
               </button>
             ))}

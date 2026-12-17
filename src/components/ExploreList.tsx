@@ -2,7 +2,8 @@
 import { useMemo, useState } from 'react'
 import type { Exercise } from '../types'
 import { LIBRARY, MUSCLES } from '../lib/library'
-import { card, chip, grid, muted, row } from './ui'
+import Icon from './Icon'
+import { chip, grid, muted, row } from './ui'
 
 const label = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
@@ -53,11 +54,14 @@ export default function ExploreList({ kind, onOpen }: { kind: Exercise['kind']; 
       <p style={muted}>{shown.length} of {items.length} {kind === 'yoga' ? 'poses and practices' : 'exercises'}</p>
       <div style={grid}>
         {shown.map((e) => (
-          <button key={e.id} onClick={() => onOpen(e.id)} style={{ ...card, textAlign: 'left', cursor: 'pointer', background: 'transparent', color: 'inherit' }}>
-            <b>{e.name}</b>
-            <div style={{ ...muted, margin: '4px 0' }}>{label(e.category)} · {label(e.difficulty)}</div>
-            <div style={muted}>{e.equipment.join(', ')}</div>
-            {e.hasFormCoach && <span style={{ ...chip, marginTop: 6 }}>AI coach</span>}
+          <button type="button" key={e.id} className="exercise-card" onClick={() => onOpen(e.id)}>
+            <span className="icon-tile" style={{ width: 48, height: 48, borderRadius: 14, background: 'var(--green-tint)', color: 'var(--green)' }}><Icon name={e.kind === 'yoga' ? 'yoga' : 'dumbbell'} size={24} /></span>
+            <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <b style={{ fontSize: 16 }}>{e.name}</b>
+              <span style={muted}>{label(e.category)} · {label(e.difficulty)} · {e.equipment.join(', ')}</span>
+              <span>{e.hasFormCoach && <span style={chip}>AI coach</span>}<span style={{ ...chip, background: '#EEF1EB', color: '#3E4E43' }}>{e.rx.sets} × {e.rx.reps ?? `${e.rx.holdSec} s`}</span></span>
+            </span>
+            <Icon name="chev" />
           </button>
         ))}
       </div>
