@@ -52,6 +52,7 @@ export default function VisionCoach({ exerciseId: initial = 'squat' }: { exercis
   const weightKg = useStore('profile')?.weightKg ?? 65
   const signedIn = !!useSession()
   const [aiBusy, setAiBusy] = useState(false)
+  const [loadMsg, setLoadMsg] = useState('')
   const rule = findRule(exerciseId)!
 
   useEffect(() => () => stop(false), []) // release the camera when leaving the page
@@ -61,10 +62,13 @@ export default function VisionCoach({ exerciseId: initial = 'squat' }: { exercis
     setSaved('')
     setStatus('loading')
     try {
-      const [lm, stream] = await Promise.all([
-        createLandmarker(),
-        navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false }),
-      ])
+      setLoadMsg('Allow camera access in your browser…')
+      const model = createLandmarker() // download the model while the camera prompt is open
+      model.catch(() => {}) // handled below
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false })
+      setLoadMsg('Loading pose model…')
+      let lm: PoseLandmarker
+      try { lm = await model } catch (e) { stream.getTracks().forEach((t) => t.stop()); throw e }
       const video = videoRef.current!
       video.srcObject = stream
       await video.play()
@@ -284,7 +288,7 @@ export default function VisionCoach({ exerciseId: initial = 'squat' }: { exercis
           </div>
         )}
         {status === 'loading' && (
-          <p style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: '#fff', margin: 0 }}>Loading pose model…</p>
+          <p style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: '#fff', margin: 0 }}>{loadMsg}</p>
         )}
       </div>
 
