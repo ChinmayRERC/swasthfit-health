@@ -1,0 +1,171 @@
+// Food logger (synopsis 5.6): manual entry by meal type, or photo -> AI estimate -> review -> save.
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import SignIn from '../components/SignIn'
+import { recognizeFood } from '../lib/ai'
+import { newId, today, upsert, useStore } from '../lib/store'
+import { useSession } from '../lib/supabase'
+import type { Meal, MealType } from '../types'
+
+const TYPES: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack']
+const defaultType = (): MealType => { const h = new Date().getHours(); return h < 11 ? 'breakfast' : h < 16 ? 'lunch' : h < 19 ? 'snack' : 'dinner' }
+const nowTime = () => new Date().toTimeString().slice(0, 5)
+
+type Draft = { name: string; servingSize: string; calories: string; proteinG: string; carbsG: string; fatG: string; fiberG: string }
+const EMPTY: Draft = { name: '', servingSize: '', calories: '', proteinG: '', carbsG: '', fatG: '', fiberG: '' }
+
+/** Shrink a photo to at most 1024 px JPEG before upload (faster, cheaper, under the 6 MB limit). */
+function toJpeg(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => {
+      const scale = Math.min(1, 1024 / Math.max(img.width, img.height))
+      const c = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * scale), height: Math.round(img.height * scale) })
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+      URL.revokeObjectURL(img.src)
+      resolve(c.toDataURL('image/jpeg', 0.8))
+    }
+    img.onerror = () => reject(new Error('Could not read that image'))
+    img.src = URL.createObjectURL(file)
+  })
+}
+
+export default function FoodLogger() {
+  const session = useSession()
+  const meals = useStore('meals')
+  const [mode, setMode] = useState<'photo' | 'manual'>('photo')
+  const [type, setType] = useState<MealType>(defaultType())
+  const [draft, setDraft] = useState<Draft>(EMPTY)
+  const [photo, setPhoto] = useState('')
+  const [ai, setAi] = useState<{ confidence: number; notes: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const [error, setError] = useState('')
+
+  async function analyse() {
+    setBusy(true)
+    setError('')
+    try {
+      const r = await recognizeFood(photo)
+      setDraft({ name: r.name, servingSize: r.servingSize, calories: String(r.calories), proteinG: String(r.proteinG),
+        carbsG: String(r.carbsG), fatG: String(r.fatG), fiberG: String(r.fiberG) })
+      setAi({ confidence: r.confidence, notes: r.notes })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function save(e: React.FormEvent) {
+    e.preventDefault()
+    const n = (v: string) => Math.max(0, Math.round(Number(v) || 0))
+    const meal: Meal = {
+      id: newId(), date: today(), time: nowTime(), type, name: draft.name.trim(), servingSize: draft.servingSize.trim(),
+      calories: n(draft.calories), proteinG: n(draft.proteinG), carbsG: n(draft.carbsG), fatG: n(draft.fatG), fiberG: n(draft.fiberG),
+      source: ai ? 'photo' : 'manual', confidence: ai?.confidence,
+    }
+    upsert('meals', meal)
+    setMsg(`Saved ${meal.name} (${meal.calories} kcal) to ${type}.`)
+    setDraft(EMPTY)
+    setPhoto('')
+    setAi(null)
+  }
+
+  const todays = meals.filter((m) => m.date === today())
+  const sum = (k: 'calories' | 'proteinG' | 'carbsG' | 'fatG') => todays.reduce((t, m) => t + m[k], 0)
+  const input = (k: keyof Draft, label: string, numeric = true) => (
+    <label style={{ display: 'grid', gap: 4 }}>{label}
+      <input value={draft[k]} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} required={k === 'name' || k === 'calories'}
+        type={numeric ? 'number' : 'text'} min={0} inputMode={numeric ? 'decimal' : undefined} />
+    </label>
+  )
+  const showForm = mode === 'manual' || ai
+
+  return (
+    <div className="page-container">
+      <header className="page-header">
+        <div>
+          <p className="eyebrow">NUTRITION</p>
+          <h1>Food Logger</h1>
+          <p>Snap a photo or type it in. Tuned for Indian and global dishes.</p>
+        </div>
+      </header>
+
+      <section className="activity-card" style={{ marginTop: 0 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <label>Meal <select value={type} onChange={(e) => setType(e.target.value as MealType)}>
+            {TYPES.map((t) => <option key={t} value={t}>{t[0].toUpperCase() + t.slice(1)}</option>)}
+          </select></label>
+          <span style={{ flex: 1 }} />
+          <button onClick={() => { setMode('photo'); setAi(null) }} aria-pressed={mode === 'photo'} style={{ fontWeight: mode === 'photo' ? 700 : 400 }}>📷 Photo</button>
+          <button onClick={() => { setMode('manual'); setAi(null) }} aria-pressed={mode === 'manual'} style={{ fontWeight: mode === 'manual' ? 700 : 400 }}>✏️ Manual</button>
+        </div>
+
+        {mode === 'photo' && !session && (
+          <div style={{ marginTop: 12 }}>
+            <p>Photo recognition uses AI, so it needs you to sign in. You can also log manually without an account.</p>
+            <SignIn />
+          </div>
+        )}
+        {mode === 'photo' && session && !ai && (
+          <div style={{ marginTop: 12 }}>
+            <label style={{ display: 'block', marginBottom: 8 }}>
+              Choose or take a photo of your meal{' '}
+              <input type="file" accept="image/*" capture="environment"
+                onChange={async (e) => { const f = e.target.files?.[0]; setError(''); if (f) setPhoto(await toJpeg(f).catch((x) => { setError(x.message); return '' })) }} />
+            </label>
+            {photo && (
+              <>
+                <img src={photo} alt="Your meal" style={{ maxWidth: '100%', maxHeight: 280, borderRadius: 12, display: 'block', marginBottom: 8 }} />
+                <button onClick={analyse} disabled={busy}>{busy ? 'Analysing… (5–15 s)' : 'Estimate nutrition'}</button>
+              </>
+            )}
+            <p style={{ fontSize: 13, color: '#829087' }}>The photo is sent to NVIDIA's AI only to estimate nutrition and is not stored.</p>
+          </div>
+        )}
+
+        {showForm && (
+          <form onSubmit={save} style={{ marginTop: 12 }}>
+            {ai && (
+              <p style={{ background: '#dcefe0', padding: 10, borderRadius: 10 }}>
+                AI estimate ({Math.round(ai.confidence * 100)}% confident). {ai.notes} <b>Check and correct the values before saving.</b>
+              </p>
+            )}
+            <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
+              {input('name', 'Food name', false)}
+              {input('servingSize', 'Serving (e.g. 2 idli)', false)}
+              {input('calories', 'Calories (kcal)')}
+              {input('proteinG', 'Protein (g)')}
+              {input('carbsG', 'Carbs (g)')}
+              {input('fatG', 'Fat (g)')}
+              {input('fiberG', 'Fibre (g)')}
+            </div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+              <button>Save meal</button>
+              {ai && <button type="button" onClick={() => { setAi(null); setDraft(EMPTY) }}>Discard</button>}
+            </div>
+          </form>
+        )}
+        {error && <p role="alert" style={{ color: '#dc2626' }}>{error}</p>}
+        {msg && <p role="status">{msg}</p>}
+      </section>
+
+      <section className="activity-card">
+        <h2>Today: {sum('calories').toLocaleString('en-IN')} kcal</h2>
+        <p>Protein {sum('proteinG')} g · Carbs {sum('carbsG')} g · Fat {sum('fatG')} g</p>
+        {TYPES.map((t) => {
+          const list = todays.filter((m) => m.type === t)
+          return list.length > 0 && (
+            <div key={t}>
+              <b>{t[0].toUpperCase() + t.slice(1)}</b>
+              <ul>{list.map((m) => <li key={m.id}>{m.name} ({m.servingSize || 'serving'}): {m.calories} kcal{m.source === 'photo' ? ' 📷' : ''}</li>)}</ul>
+            </div>
+          )
+        })}
+        <Link to="/meals">See all meals</Link>
+        <p>Estimates only; recipes vary. This app cannot detect allergens.</p>
+      </section>
+    </div>
+  )
+}
