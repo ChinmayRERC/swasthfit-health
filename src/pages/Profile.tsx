@@ -1,6 +1,7 @@
 // Profile and settings (synopsis 5.2, 5.12): edit profile and units, sign-in and sync, export or delete data, legal pages.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import Icon from '../components/Icon'
 import ProfileForm from '../components/ProfileForm'
 import SignIn from '../components/SignIn'
 import { showWeight } from '../lib/profile'
@@ -50,49 +51,65 @@ export default function Profile() {
     )
 
   const t = profile.targets
+  const goals = { lose: 'Lose weight', gain: 'Gain weight', strength: 'Build strength', maintain: 'Stay healthy' }
+  const row = (icon: string, label: string, sub: string | null, to: string | null, onClick?: () => void, danger = false) => {
+    const inner = <>
+      <span className="icon-tile" style={{ width: 36, height: 36, borderRadius: 12, background: danger ? '#FBE7E5' : 'var(--ground)' }}><Icon name={icon} size={18} /></span>
+      <span style={{ flex: 1, display: 'flex', flexDirection: 'column', textAlign: 'left' }}><span style={{ fontSize: 15, fontWeight: 600 }}>{label}</span>{sub && <span className="muted" style={{ fontSize: 12, fontWeight: 400 }}>{sub}</span>}</span>
+      <Icon name="chev" size={18} />
+    </>
+    const style = { display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '6px 0', width: '100%', border: 0, borderTop: '1px solid #EEF1EB', borderRadius: 0, background: 'none', textDecoration: 'none', color: danger ? 'var(--danger)' : 'var(--ink)', justifyContent: 'flex-start' } as const
+    return to ? <Link key={label} to={to} style={style}>{inner}</Link> : <button key={label} type="button" style={style} onClick={onClick}>{inner}</button>
+  }
+  const target = (icon: string, tint: string, color: string, label: string, value: string) => (
+    <div key={label} style={{ padding: 12, borderRadius: 14, background: 'var(--ground)', display: 'grid', gap: 6 }}>
+      <span className="icon-tile" style={{ width: 28, height: 28, borderRadius: 9, background: tint, color }}><Icon name={icon} size={16} /></span>
+      <span className="muted" style={{ fontSize: 12, fontWeight: 600 }}>{label}</span>
+      <b style={{ fontSize: 17 }}>{value}</b>
+    </div>
+  )
+
   return (
-    <div className="page-container">
-      <header className="page-header">
-        <div>
-          <p className="eyebrow">PROFILE & SETTINGS</p>
-          <h1>{profile.name}</h1>
-          <p>{profile.age} yrs · {profile.gender} · {profile.heightCm} cm · {showWeight(profile.weightKg, profile.units)} · goal: {profile.goal} · {profile.level}</p>
+    <div className="page-container" style={{ maxWidth: 720 }}>
+      <header style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 20 }}>
+        <span style={{ width: 64, height: 64, flex: 'none', borderRadius: 32, background: 'var(--green-soft)', color: 'var(--green)', fontSize: 26, fontWeight: 800, display: 'grid', placeItems: 'center' }}>{profile.name.charAt(0).toUpperCase()}</span>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <h1 style={{ margin: 0, fontSize: 24 }}>{profile.name}</h1>
+          <p className="muted" style={{ margin: 0, fontSize: 14 }}>{profile.age} · {profile.heightCm} cm · {showWeight(profile.weightKg, profile.units)} · {goals[profile.goal]}</p>
         </div>
-        <button onClick={() => setEditing(true)}>Edit profile</button>
+        <button type="button" aria-label="Edit profile" onClick={() => setEditing(true)} style={{ width: 44, padding: 0, borderRadius: 22 }}><Icon name="edit" size={18} /></button>
       </header>
 
-      <section className="dashboard-grid">
-        <article className="stat-card"><span>🔥 Calorie target</span><h2>{t.calories.toLocaleString('en-IN')} kcal</h2><p>Mifflin-St Jeor estimate for your goal</p></article>
-        <article className="stat-card"><span>💧 Water target</span><h2>{t.waterMl / 1000} L</h2><p>From drinks, per day</p></article>
-        <article className="stat-card"><span>👟 Step target</span><h2>{t.steps.toLocaleString('en-IN')}</h2><p>Per day</p></article>
-      </section>
-
-      <section className="activity-card">
-        <h2>Account and cloud sync</h2>
-        <p>Optional. Sign in to back up your data and use AI features (food photo, AI coach, AI form check).</p>
-        <SignIn />
-        {session && <button onClick={deleteCloud}>Delete my cloud data</button>}
-      </section>
-
-      <section className="activity-card">
-        <h2>Your data</h2>
-        <p>Everything is stored on this device first. You own it.</p>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button onClick={exportData}>Export my data (JSON)</button>
-          <button onClick={clearDevice}>Clear this device</button>
+      <section className="card" style={{ display: 'grid', gap: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap' }}><h2 style={{ margin: 0, fontSize: 16 }}>Daily targets</h2><span className="muted" style={{ fontSize: 12 }}>From your body and goal (Mifflin-St Jeor)</span></div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10 }}>
+          {target('bolt', '#FCEBD7', '#A04E07', 'Calories', `${t.calories.toLocaleString('en-IN')} kcal`)}
+          {target('drop', '#E3EEFB', '#2268B8', 'Water', `${t.waterMl / 1000} L`)}
+          {target('feet', '#E2F3E8', '#1F8A4C', 'Steps', t.steps.toLocaleString('en-IN'))}
+          {target('moon', '#ECE9FA', '#5B4BC4', 'Sleep', `${t.sleepHours} h`)}
         </div>
+      </section>
+
+      <section className="card" style={{ marginTop: 12, display: 'grid', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <span className="icon-tile" style={{ width: 40, height: 40, borderRadius: 14, background: 'var(--green-tint)', color: 'var(--green)' }}><Icon name="cloud" size={20} /></span>
+          <div><h2 style={{ margin: 0, fontSize: 16 }}>Sync across devices</h2><p className="muted" style={{ margin: 0, fontSize: 13 }}>Optional. Needed for food photos, the AI coach and AI form check. Your data stays on this device until you sign in.</p></div>
+        </div>
+        <SignIn />
+      </section>
+
+      <section className="card" style={{ marginTop: 12, paddingTop: 6, paddingBottom: 6 }}>
+        <h2 style={{ margin: '10px 0 4px', fontSize: 16 }}>Your data</h2>
+        {row('download', 'Export my data', 'Download everything as JSON', null, exportData)}
+        {row('list', 'Meal history', 'Every meal you logged', '/meals')}
+        {row('shield', 'Privacy policy', null, '/privacy')}
+        {row('doc', 'Medical disclaimer', null, '/disclaimer')}
+        {row('trash', 'Clear this device', 'Your cloud copy, if any, is kept', null, clearDevice, true)}
+        {session && row('trash', 'Delete my cloud data', 'Removes synced copies, keeps this device', null, deleteCloud, true)}
         {msg && <p role="status">{msg}</p>}
       </section>
 
-      <section className="activity-card">
-        <h2>More</h2>
-        <p style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-          <Link to="/vision-coach">AI Vision Coach</Link><Link to="/coach">AI Coach chat</Link><Link to="/yoga">Yoga</Link>
-          <Link to="/routines">Routines</Link><Link to="/meals">Meal history</Link>
-          <Link to="/privacy">Privacy policy</Link><Link to="/disclaimer">Medical disclaimer</Link>
-        </p>
-        <p>SwasthFit · VTU Mini Project (BCS586) · Dept. of CSE, VTU Center for UG & PG Studies, Mysuru</p>
-      </section>
+      <p className="muted" style={{ fontSize: 12, margin: '16px 4px' }}>SwasthFit gives general fitness guidance, not medical advice. VTU Mini Project (BCS586) · Dept. of CSE, VTU Center for UG &amp; PG Studies, Mysuru.</p>
     </div>
   )
 }

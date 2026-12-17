@@ -14,7 +14,7 @@ export default function SignIn() {
     return (
       <p>
         Signed in as <b>{session.user.email}</b>. Your data syncs to the cloud.{' '}
-        <button onClick={() => auth.signOut()}>Sign out</button>
+        <button type="button" onClick={() => auth.signOut()}>Sign out</button>
       </p>
     )
 
@@ -29,17 +29,15 @@ export default function SignIn() {
   }
 
   return (
-    <div>
-      <form onSubmit={magicLink}>
-        <label>
-          Email <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
-        </label>{' '}
-        <button>Send magic link</button>
+    <div style={{ display: 'grid', gap: 10 }}>
+      <button type="button" style={{ minHeight: 48 }} onClick={() => oauth('google')}>Continue with Google</button>
+      <button type="button" style={{ minHeight: 48 }} onClick={() => oauth('github')}>Continue with GitHub</button>
+      <form onSubmit={magicLink} style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <label style={{ flex: '1 1 200px' }}>Or get a sign-in link by email
+          <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+        </label>
+        <button style={{ minHeight: 48 }}>Send link</button>
       </form>
-      <p>
-        <button onClick={() => oauth('google')}>Continue with Google</button>{' '}
-        <button onClick={() => oauth('github')}>Continue with GitHub</button>
-      </p>
       {msg && <p role="status">{msg}</p>}
     </div>
   )
