@@ -39,24 +39,54 @@ export interface Meal {
   confidence?: number
 }
 
+/** Muscle groups used by the library and the Progress body map. */
+export type Muscle =
+  | 'neck' | 'traps' | 'shoulders' | 'chest' | 'biceps' | 'triceps' | 'forearms' | 'upper-back' | 'lower-back'
+  | 'abs' | 'obliques' | 'hip-flexors' | 'glutes' | 'abductors' | 'adductors' | 'quadriceps' | 'hamstrings' | 'calves'
+
+/** Default prescription: reps-based (reps) or timed (holdSec, also used for yoga holds and cardio intervals). */
+export interface Rx {
+  sets: number
+  reps?: number
+  holdSec?: number
+  restSec: number
+  /** Do it on each side (left and right). */
+  perSide?: boolean
+}
+
 export interface Exercise {
   id: string
   name: string
   kind: 'exercise' | 'yoga'
-  muscles: string[]
+  category: string
+  primary: Muscle[]
+  secondary: Muscle[]
   difficulty: Level
   equipment: string[]
-  instructions: string[]
+  steps: string[]
   tips: string[]
+  mistakes: string[]
+  /** Who should avoid or modify it. General guidance, not medical advice. */
+  safety: string[]
+  benefits: string[]
+  easier?: string
+  harder?: string
+  rx: Rx
+  /** MET value and its 2024 Adult Compendium code (≈ = closest match). */
+  met: number
+  metCode: string
   /** True when the AI Vision Coach has form rules for it. */
   hasFormCoach: boolean
 }
 
-/** One exercise inside a planned workout or routine. */
+export type Weekday = 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat' | 'Sun'
+
+/** One exercise inside a planned workout or routine. Use reps or holdSec. */
 export interface WorkoutItem {
   exerciseId: string
   sets: number
-  reps: number
+  reps?: number
+  holdSec?: number
   restSec: number
 }
 
@@ -64,6 +94,8 @@ export interface Workout {
   id: string
   name: string
   items: WorkoutItem[]
+  /** Weekdays this workout is planned on (routine planner). */
+  days?: Weekday[]
 }
 
 /** A completed workout or vision-coach session. */
