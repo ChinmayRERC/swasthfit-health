@@ -9,7 +9,7 @@ const BASE = 'https://generativelanguage.googleapis.com/v1beta'
 
 export const geminiKey = () => Deno.env.get('GEMINI_API_KEY') ?? ''
 
-export type Part = { text: string } | { inlineData: { mimeType: string; data: string } }
+export type Part = { text: string } | { inlineData: { mimeType: string; data: string } } | Record<string, unknown>
 export interface Turn { role: 'user' | 'model'; parts: Part[] }
 
 interface Options {
@@ -18,12 +18,15 @@ interface Options {
   temperature?: number
   maxTokens?: number
   timeoutMs?: number
+  /** Gemini function declarations; the model may answer with functionCall parts. */
+  tools?: unknown[]
 }
 
 function body(contents: Turn[], o: Options) {
   return JSON.stringify({
     contents,
     ...(o.system && { systemInstruction: { parts: [{ text: o.system }] } }),
+    ...(o.tools?.length && { tools: [{ functionDeclarations: o.tools }] }),
     generationConfig: {
       temperature: o.temperature ?? 0.4,
       maxOutputTokens: o.maxTokens ?? 512,
@@ -82,8 +85,8 @@ export async function generate(contents: Turn[], o: Options = {}): Promise<strin
   return (data.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('')
 }
 
-/** Streaming generation (server-sent events). Yields text pieces as they arrive. */
-export async function* stream(contents: Turn[], o: Options = {}): AsyncGenerator<string> {
+/** Streaming generation (server-sent events). Yields the model's raw parts (text, functionCall) as they arrive. */
+export async function* stream(contents: Turn[], o: Options = {}): AsyncGenerator<Record<string, unknown>> {
   const res = await request('streamGenerateContent?alt=sse', body(contents, o), o.timeoutMs ?? 45000)
   const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader()
   let buffer = ''
@@ -96,8 +99,7 @@ export async function* stream(contents: Turn[], o: Options = {}): AsyncGenerator
     for (const line of lines) {
       if (!line.startsWith('data:')) continue
       const chunk = JSON.parse(line.slice(5))
-      const text = (chunk.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('')
-      if (text) yield text
+      for (const part of chunk.candidates?.[0]?.content?.parts ?? []) yield part
     }
   }
 }

@@ -51,7 +51,7 @@ function addLine(who: Line['who'], text: string) {
 // ---------- tools ----------
 
 const S = 'STRING', N = 'NUMBER'
-const TOOLS: FunctionDeclaration[] = [
+export const TOOLS: FunctionDeclaration[] = [
   {
     name: 'log_meal',
     description: 'Log food the user says they ate. Estimate portion and nutrition for Indian or global food yourself. Say what you logged.',
@@ -198,7 +198,7 @@ function todaySummary() {
   }
 }
 
-/** Runs one coach tool call. Exported so the tools can be tried from the console in development. */
+/** Runs one coach tool call, for the voice coach and the text chat. */
 export function runTool(call: FunctionCall): Record<string, unknown> {
   const a = (call.args ?? {}) as Record<string, unknown>
   switch (call.name) {

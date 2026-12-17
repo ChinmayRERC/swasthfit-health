@@ -29,13 +29,24 @@ export async function recognizeFood(image: string): Promise<FoodEstimate> {
   return (await call('food-recognize', { image })).json()
 }
 
-export interface ChatMessage { role: 'user' | 'assistant'; content: string }
+export interface ChatMessage { role: 'user' | 'assistant'; content: string; actions?: string[] }
 
-/** Ask the AI coach; `onText` receives the answer as it streams in. Resolves with the full answer. */
-export async function askCoach(messages: ChatMessage[], context: unknown, onText: (soFar: string) => void): Promise<string> {
-  const res = await call('agent', { messages, context })
+type Part = Record<string, unknown> & { text?: string; thought?: boolean; functionCall?: { id?: string; name: string; args?: Record<string, unknown> } }
+interface Turn { role: 'user' | 'model'; parts: Part[] }
+
+/** App tools the chat may use (same as the voice coach), and how to run them in the page. */
+export interface CoachActions {
+  tools: unknown[]
+  run: (call: { name: string; args?: Record<string, unknown> }) => Record<string, unknown>
+  onAction?: (call: { name: string; args?: Record<string, unknown> }, result: Record<string, unknown>) => void
+}
+
+/** Streams one model turn: text goes to `onText`; returns all raw parts (functionCall parts included). */
+async function oneTurn(contents: Turn[], context: unknown, tools: unknown[] | undefined, onText: (piece: string) => void) {
+  const res = await call('agent', { contents, context, tools })
   const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader()
-  let buffer = '', text = ''
+  const parts: Part[] = []
+  let buffer = ''
   for (;;) {
     const { value, done } = await reader.read()
     if (done) break
@@ -45,9 +56,37 @@ export async function askCoach(messages: ChatMessage[], context: unknown, onText
     for (const line of lines) {
       const data = line.startsWith('data:') ? line.slice(5).trim() : ''
       if (!data || data === '[DONE]') continue
-      text += JSON.parse(data).choices?.[0]?.delta?.content ?? ''
-      onText(text)
+      const event = JSON.parse(data)
+      if (event.part) parts.push(event.part)
+      const text = event.choices?.[0]?.delta?.content
+      if (text) onText(text)
     }
+  }
+  return parts
+}
+
+/**
+ * Ask the AI coach; `onText` receives the answer so far as it streams in. With `act`, the coach can use the app's
+ * tools: its function calls run here, the results go back to it, and it continues (up to 6 rounds).
+ */
+export async function askCoach(messages: ChatMessage[], context: unknown, onText: (soFar: string) => void, act?: CoachActions): Promise<string> {
+  const contents: Turn[] = messages
+    .filter((m) => m.content)
+    .map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }))
+  let text = ''
+  for (let round = 0; round < 6; round++) {
+    const parts = await oneTurn(contents, context, act?.tools, (piece) => onText((text += piece)))
+    const calls = parts.filter((p) => p.functionCall).map((p) => p.functionCall!)
+    if (!act || !calls.length) break
+    contents.push({ role: 'model', parts }) // raw parts keep Gemini's thought signatures
+    const results = calls.map((c) => {
+      let result: Record<string, unknown>
+      try { result = act.run(c) } catch (e) { result = { ok: false, error: String(e) } }
+      act.onAction?.(c, result)
+      return { functionResponse: { ...(c.id && { id: c.id }), name: c.name, response: result } }
+    })
+    contents.push({ role: 'user', parts: results })
+    if (text && !text.endsWith('\n')) onText((text += '\n'))
   }
   return text
 }
