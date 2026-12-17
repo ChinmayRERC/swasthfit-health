@@ -17,6 +17,18 @@ npm run build    # production build (PWA)
 
 Needs Node.js 20 or newer.
 
+## Android app (Capacitor)
+
+Needs Android Studio (it installs the Android SDK and Java) and Node.js 22+.
+
+```bash
+npm run android     # builds the web app, copies it into android/, opens Android Studio
+```
+
+In Android Studio: wait for Gradle sync, then **Build → Build App Bundle(s) / APK(s) → Build APK(s)**.
+The APK appears under `android/app/build/outputs/apk/debug/`. Or plug in a phone (USB debugging on) and press ▶ Run.
+After any web change, run `npm run android` again (or `npx cap sync android`).
+
 ## Stack (as in the synopsis)
 
 React 19 · TypeScript 5.8 · Vite 7 · PWA (vite-plugin-pwa) · Supabase (Auth, PostgreSQL with RLS, Deno Edge Functions) · MediaPipe Pose Landmarker Lite · NVIDIA API (LLaMA 3.1 70B, Nemotron Nano 12B VL) · Render · Capacitor.
