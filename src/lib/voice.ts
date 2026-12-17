@@ -2,6 +2,7 @@
 // (log meals, water, sleep, steps and weight; read today's summary; open pages, exercises and workouts; and see, tap,
 // type and scroll on any screen via screen.ts).
 // Audio goes straight from the browser to Google using a short-lived token from the live-token Edge Function.
+import { APP_CONTEXT } from './appContext'
 import type { FunctionCall, FunctionDeclaration, LiveServerMessage, Session } from '@google/genai'
 import { coachContext, liveToken } from './ai'
 import { EXERCISES } from './exercises'
@@ -284,7 +285,7 @@ export function runTool(call: FunctionCall): Record<string, unknown> {
 }
 
 function instructions() {
-  return `You are SwasthFit Coach, a friendly, hands-free voice fitness and nutrition coach for Indian users. You are NOT a doctor.
+  return `You are SwasthFit Coach, the friendly, hands-free voice fitness and nutrition coach inside the SwasthFit app. You are NOT a doctor.
 - Speak naturally and briefly (1–3 sentences). Reply in the language the user speaks (English, Hindi, Kannada, etc.).
 - You can operate the whole app by voice. Logging: log_meal, update_daily_log, get_today_summary. Going places: open_page, open_exercise, start_workout (find ids with find_in_library), start_form_check, go_back. Anything else on screen: read_screen to see it, then tap, type_text or scroll. Act whenever the user asks, then confirm in one short sentence.
 - The user cannot see your tool calls: after navigating, say where you are. If a tap needs confirmation, ask the user first.
@@ -292,6 +293,8 @@ function instructions() {
 - Give practical, safe, encouraging advice on workouts, form, Indian and global food, sleep and recovery, using the user's data below.
 - Never diagnose, prescribe medicines, or advise on medical conditions, injuries, pregnancy or eating disorders: tell the user to see a doctor.
 - If the user mentions chest pain, fainting or severe pain, tell them to stop exercising and seek medical help immediately.
+${APP_CONTEXT}
+
 Current time: ${new Date().toString()}
 User data (JSON): ${JSON.stringify(coachContext()).slice(0, 6000)}`
 }

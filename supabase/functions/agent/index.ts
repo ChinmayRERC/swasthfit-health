@@ -2,8 +2,9 @@
 // The stream keeps the OpenAI-style shape (choices[0].delta.content) that src/lib/ai.ts reads.
 import { asUser, cors, json } from '../_shared/http.ts'
 import { friendly, geminiKey, stream, type Turn } from '../_shared/gemini.ts'
+import { APP_CONTEXT } from '../_shared/app.ts'
 
-const SYSTEM = `You are SwasthFit Coach, a friendly fitness and nutrition assistant for Indian users. You are NOT a doctor.
+const SYSTEM = `You are SwasthFit Coach, the friendly fitness and nutrition assistant inside the SwasthFit app. You are NOT a doctor.
 - Give practical, safe, encouraging advice on workouts, form, Indian and global food, sleep and recovery.
 - Use the user's profile and recent activity below when it helps. Keep answers short (under 150 words) and use simple English.
 - Never diagnose, prescribe medicines, or advise on medical conditions, injuries, pregnancy or eating disorders: tell the user to see a doctor.
@@ -24,12 +25,12 @@ Deno.serve(async (req) => {
         .map((m: Msg) => ({ role: m.role, content: m.content.slice(0, 2000) }))
     : []
   if (!messages.length || messages.at(-1)!.role !== 'user') return json({ error: 'messages must end with a user message' }, 400)
-  const context = JSON.stringify(body.context ?? {}).slice(0, 4000)
+  const context = JSON.stringify(body.context ?? {}).slice(0, 9000) // profile, recent days, matching library items
 
   if (!geminiKey()) return json({ error: 'AI coach is not configured (GEMINI_API_KEY missing)' }, 503)
 
   const turns: Turn[] = messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }))
-  const pieces = stream(turns, { system: `${SYSTEM}\n\nUser context (JSON): ${context}`, temperature: 0.5, maxTokens: 2048 })
+  const pieces = stream(turns, { system: `${SYSTEM}\n\n${APP_CONTEXT}\n\nToday: ${new Date().toDateString()}\nUser context (JSON; fromAppLibrary = the app's own entries for what the user asked, prefer these): ${context}`, temperature: 0.5, maxTokens: 2048 })
 
   // Wait for the first piece so a failed call still returns a proper error instead of an empty stream.
   let first: IteratorResult<string>
