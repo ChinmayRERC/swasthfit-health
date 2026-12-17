@@ -60,6 +60,9 @@ export default function VisionCoach({ exerciseId: initial = 'squat' }: { exercis
   async function start() {
     setError('')
     setSaved('')
+    // MediaPipe reads camera frames through WebGL, even on its CPU path.
+    if (!document.createElement('canvas').getContext('webgl2'))
+      return setError('This browser has WebGL turned off, which the pose tracker needs. In Chrome open Settings → System, turn on "Use graphics acceleration when available" and relaunch Chrome (check chrome://gpu). Or use another browser or your phone.')
     setStatus('loading')
     try {
       setLoadMsg('Allow camera access in your browser…')
