@@ -1,4 +1,5 @@
 // AI Coach chat (synopsis 5.7): context-aware answers from Google Gemini, streamed. Hands-free voice: VoiceCoach.
+import { lookupForQuestion } from '../lib/retrieve'
 import Icon from '../components/Icon'
 import { useRef, useState } from 'react'
 import SignIn from '../components/SignIn'
@@ -31,7 +32,7 @@ export default function Coach() {
     setError('')
     setBusy(true)
     try {
-      const answer = await askCoach(history, coachContext(), (soFar) => {
+      const answer = await askCoach(history, { ...coachContext(), fromAppLibrary: lookupForQuestion(text) }, (soFar) => {
         setMessages([...history, { role: 'assistant', content: soFar }])
         endRef.current?.scrollIntoView({ block: 'end' })
       })

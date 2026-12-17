@@ -2,6 +2,7 @@
 // Google Gemini Flash, which returns a single coaching cue. Nothing is stored.
 import { asUser, cors, json } from '../_shared/http.ts'
 import { friendly, generate, geminiKey, imagePart } from '../_shared/gemini.ts'
+import { APP_CONTEXT } from '../_shared/app.ts'
 
 const MAX_IMAGE_CHARS = 2_000_000 // one camera frame as JPEG is far smaller
 
@@ -17,13 +18,14 @@ Deno.serve(async (req) => {
 
   if (!geminiKey()) return json({ error: 'AI form check is not configured (GEMINI_API_KEY missing)' }, 503)
 
-  const prompt = `You are a certified fitness coach. The person in this photo is doing: ${name}.
+  const prompt = `The person in this camera frame from SwasthFit's Vision Coach is doing: ${name}.
 Look at their body position and give ONE short, specific form correction (max 15 words) they can act on now.
 If their form looks good, give one short encouragement instead. If no person is visible, say so.
 Reply with ONLY this JSON: {"cue":"..."}`
 
   try {
     const text = await generate([{ role: 'user', parts: [{ text: prompt }, imagePart(image)] }], {
+      system: `You are a certified fitness coach giving live form cues in the SwasthFit app.\n\n${APP_CONTEXT}`,
       json: true, temperature: 0.2, maxTokens: 1024, timeoutMs: 20000, // room for thinking tokens
     })
     const found = text.match(/\{[\s\S]*\}/)

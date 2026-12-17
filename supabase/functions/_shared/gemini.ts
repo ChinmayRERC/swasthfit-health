@@ -2,6 +2,7 @@
 // Free tier: rate-limited, and Google may use the content to improve its products (see Legal.tsx).
 
 export const FLASH = 'gemini-3.8-flash' // text + image understanding
+export const BACKUP = 'gemini-3.5-flash-lite' // lighter model with its own free quota, used when FLASH is busy
 export const LIVE = 'gemini-live-1' // speech-to-speech voice coach (Live API)
 
 const BASE = 'https://generativelanguage.googleapis.com/v1beta'
@@ -38,29 +39,53 @@ export class GeminiError extends Error {
   }
 }
 
+/** Busy, rate-limited, server error or timeout: worth trying again or on the backup model. */
+const retryable = (e: unknown) =>
+  e instanceof GeminiError ? [429, 500, 502, 503, 504].includes(e.status) : (e as Error)?.name === 'TimeoutError'
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/**
+ * POSTs to Gemini, riding out short overloads: FLASH, then FLASH again after a pause, then BACKUP.
+ * Each try gets `timeoutMs`; returns the first OK response (its body may still be streaming).
+ */
+async function request(action: string, payload: string, timeoutMs: number): Promise<Response> {
+  const tries = [FLASH, FLASH, BACKUP]
+  let last: unknown
+  for (const [i, model] of tries.entries()) {
+    if (i > 0) await sleep(i === 1 ? 1200 : 300)
+    try {
+      const res = await fetch(`${BASE}/models/${model}:${action}`, {
+        method: 'POST',
+        headers: { 'x-goog-api-key': geminiKey(), 'Content-Type': 'application/json' },
+        body: payload,
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+      if (res.ok && res.body) {
+        if (i > 0) console.warn(`gemini: ok on try ${i + 1} (${model})`)
+        return res
+      }
+      throw new GeminiError(res.status, await res.text())
+    } catch (e) {
+      last = e
+      console.warn(`gemini: try ${i + 1} (${model}) failed:`, (e as Error)?.message?.slice(0, 200))
+      if (!retryable(e)) throw e
+    }
+  }
+  throw last
+}
+
 /** One-shot generation. Returns the model's text. */
 export async function generate(contents: Turn[], o: Options = {}): Promise<string> {
-  const res = await fetch(`${BASE}/models/${FLASH}:generateContent`, {
-    method: 'POST',
-    headers: { 'x-goog-api-key': geminiKey(), 'Content-Type': 'application/json' },
-    body: body(contents, o),
-    signal: AbortSignal.timeout(o.timeoutMs ?? 30000),
-  })
-  if (!res.ok) throw new GeminiError(res.status, await res.text())
+  const res = await request('generateContent', body(contents, o), o.timeoutMs ?? 25000)
   const data = await res.json()
   return (data.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('')
 }
 
 /** Streaming generation (server-sent events). Yields text pieces as they arrive. */
 export async function* stream(contents: Turn[], o: Options = {}): AsyncGenerator<string> {
-  const res = await fetch(`${BASE}/models/${FLASH}:streamGenerateContent?alt=sse`, {
-    method: 'POST',
-    headers: { 'x-goog-api-key': geminiKey(), 'Content-Type': 'application/json' },
-    body: body(contents, o),
-    signal: AbortSignal.timeout(o.timeoutMs ?? 60000),
-  })
-  if (!res.ok || !res.body) throw new GeminiError(res.status, await res.text())
-  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+  const res = await request('streamGenerateContent?alt=sse', body(contents, o), o.timeoutMs ?? 45000)
+  const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader()
   let buffer = ''
   for (;;) {
     const { value, done } = await reader.read()
@@ -87,4 +112,6 @@ export function imagePart(image: string): Part {
 export const friendly = (e: unknown, what: string) =>
   e instanceof GeminiError && e.status === 429
     ? `${what} has reached its free limit for now. Please try again in a minute.`
-    : `${what} is not working right now. Please try again later.`
+    : retryable(e)
+      ? `${what} is busy right now: Google's AI is overloaded. Please try again in a minute.`
+      : `${what} is not working right now. Please try again later.`

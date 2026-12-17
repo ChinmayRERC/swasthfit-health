@@ -1,9 +1,15 @@
 // food-recognize (synopsis 5.6): meal photo -> Google Gemini Flash -> dish, portion, calories, macros.
 import { asUser, cors, json } from '../_shared/http.ts'
 import { friendly, generate, geminiKey, imagePart } from '../_shared/gemini.ts'
+import { APP_CONTEXT } from '../_shared/app.ts'
 
-const PROMPT = `You are an expert at recognising Indian and global foods and estimating nutrition.
-Identify the food in this photo and estimate the portion shown. If several items, estimate the total.
+const SYSTEM = `You estimate nutrition from meal photos for the SwasthFit app's Food logger. The user checks and edits your estimate before saving.
+
+${APP_CONTEXT}`
+
+const PROMPT = `Identify the food in this photo and estimate the portion shown, using the plate, katori, glass or hand for scale.
+Recognise Indian dishes by their common name (e.g. "Masala dosa with sambar and chutney"). For a thali or several items, name them together and give the total.
+Include visible oil, ghee, butter, sugar and sides. If unsure, give your best estimate with a lower confidence.
 Reply with ONLY this JSON, no other text:
 {"name":"dish name","servingSize":"e.g. 2 idli or 1 bowl (250 g)","calories":250,"proteinG":12,"carbsG":28,"fatG":10,"fiberG":6,"confidence":0.9,"notes":"one short sentence"}
 If the photo shows no food, reply {"error":"no food found"}.`
@@ -21,7 +27,7 @@ Deno.serve(async (req) => {
   if (!geminiKey()) return json({ error: 'Food recognition is not configured (GEMINI_API_KEY missing)' }, 503)
 
   try {
-    const text = await generate([{ role: 'user', parts: [{ text: PROMPT }, imagePart(image)] }], { json: true, temperature: 0.1, maxTokens: 2048 })
+    const text = await generate([{ role: 'user', parts: [{ text: PROMPT }, imagePart(image)] }], { system: SYSTEM, json: true, temperature: 0.1, maxTokens: 2048 })
     const found = text.match(/\{[\s\S]*\}/)
     if (!found) throw new Error(`food-recognize: no JSON in ${text.slice(0, 200)}`)
     const r = JSON.parse(found[0])
