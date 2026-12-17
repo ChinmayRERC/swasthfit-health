@@ -4,20 +4,26 @@ import { PoseLandmarker } from '@mediapipe/tasks-vision'
 import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_internal.js?url'
 import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url'
 
-// Google's hosted model (~5.5 MB); the service worker caches it after first use.
-// shortcut: for demos on bad Wi-Fi, download it to public/models/ and point this at that file.
-const MODEL =
-  'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'
+// Our own copy first (downloaded at build time by scripts/fetch-model.mjs), then Google's hosted model (~5.5 MB).
+const MODELS = [
+  '/models/pose_landmarker_lite.task',
+  'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+]
 
-export async function createLandmarker(): Promise<PoseLandmarker> {
-  const make = (delegate: 'GPU' | 'CPU') =>
-    PoseLandmarker.createFromOptions(
-      { wasmLoaderPath, wasmBinaryPath },
-      { baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'VIDEO', numPoses: 1 },
-    )
-  try {
-    return await make('GPU')
-  } catch {
-    return make('CPU') // some phones have no usable WebGL
+export async function createLandmarker(delegate: 'GPU' | 'CPU' = 'GPU'): Promise<PoseLandmarker> {
+  let last: unknown
+  for (const modelAssetPath of MODELS) {
+    for (const d of delegate === 'GPU' ? (['GPU', 'CPU'] as const) : (['CPU'] as const)) {
+      try {
+        return await PoseLandmarker.createFromOptions(
+          { wasmLoaderPath, wasmBinaryPath },
+          { baseOptions: { modelAssetPath, delegate: d }, runningMode: 'VIDEO', numPoses: 1 },
+        )
+      } catch (e) {
+        last = e
+        console.warn(`swasthfit: pose model ${modelAssetPath} on ${d} failed`, e)
+      }
+    }
   }
+  throw last
 }

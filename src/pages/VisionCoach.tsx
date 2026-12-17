@@ -37,6 +37,7 @@ interface Run {
   frames: number
   fpsSince: number
   fps: number
+  cpu?: boolean
 }
 
 export default function VisionCoach({ exerciseId: initial = 'squat' }: { exerciseId?: string }) {
@@ -81,8 +82,12 @@ export default function VisionCoach({ exerciseId: initial = 'squat' }: { exercis
       setError(
         e instanceof DOMException && e.name === 'NotAllowedError'
           ? 'Camera permission was denied. Allow camera access in your browser settings and try again.'
-          : e instanceof TypeError
-            ? 'Could not download the pose model. Check your internet connection (it is needed only the first time).'
+          : e instanceof DOMException && e.name === 'NotFoundError'
+            ? 'No camera was found on this device.'
+            : e instanceof DOMException && e.name === 'NotReadableError'
+              ? 'The camera is in use by another app or tab. Close it and try again.'
+              : e instanceof TypeError
+                ? `Could not download the pose model (${e.message}). Check your internet connection; it is needed only the first time.`
             : `Could not start the coach: ${e instanceof Error ? e.message : String(e)}`,
       )
     }
@@ -97,7 +102,21 @@ export default function VisionCoach({ exerciseId: initial = 'squat' }: { exercis
     r.lastFrame = now
 
     const video = videoRef.current!, canvas = canvasRef.current!
-    const result = r.lm.detectForVideo(video, now)
+    if (!video.videoWidth) return // camera not delivering frames yet
+    let result
+    try {
+      result = r.lm.detectForVideo(video, now)
+    } catch (e) {
+      // Some laptops/phones accept the GPU delegate but fail on the first frame: switch to CPU once.
+      console.warn('swasthfit: pose detection failed', e)
+      cancelAnimationFrame(r.raf)
+      if (r.cpu) { setError(`Pose tracking stopped: ${e instanceof Error ? e.message : String(e)}`); stop(); return }
+      r.cpu = true
+      r.lm.close()
+      createLandmarker('CPU').then((lm) => { if (run.current === r) { r.lm = lm; r.lastFrame = 0; r.raf = requestAnimationFrame(loop) } else lm.close() })
+        .catch((err) => { setError(`Pose tracking could not start: ${err instanceof Error ? err.message : String(err)}`); stop() })
+      return
+    }
     canvas.width = video.videoWidth
     canvas.height = video.videoHeight
     const ctx = canvas.getContext('2d')!
@@ -193,7 +212,7 @@ export default function VisionCoach({ exerciseId: initial = 'squat' }: { exercis
     run.current = null
     cancelAnimationFrame(r.raf)
     r.stream.getTracks().forEach((t) => t.stop())
-    r.lm.close()
+    try { r.lm.close() } catch { /* already closed during a CPU switch */ }
     setStatus('idle')
     if (!save) return
 
