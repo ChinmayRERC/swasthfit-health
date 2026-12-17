@@ -30,13 +30,14 @@ export function PrivacyPolicy() {
       <h2>3. Optional cloud sync (after you sign in)</h2>
       <p>If you sign in (email link, Google or GitHub), your saved data is copied to our database on <b>Supabase</b> so you can use it on other devices. Row-Level Security ensures each account can read and change only its own rows.</p>
 
-      <h2>4. AI features send data to NVIDIA</h2>
+      <h2>4. AI features send data to Google (Gemini)</h2>
       <ul>
-        <li><b>Food photo recognition:</b> the photo you choose is sent to NVIDIA's AI service to estimate nutrition. We do not store the photo.</li>
-        <li><b>AI form check:</b> when you tap the button, one still frame from the camera is sent to NVIDIA for one tip. We do not store it.</li>
-        <li><b>AI Coach chat:</b> your messages, plus your profile and recent meals and workouts as context, are sent to NVIDIA to write the answer. We do not store the chat.</li>
+        <li><b>Food photo recognition:</b> the photo you choose is sent to Google's Gemini AI to estimate nutrition. We do not store the photo.</li>
+        <li><b>AI form check:</b> when you tap the button, one still frame from the camera is sent to Gemini for one tip. We do not store it.</li>
+        <li><b>AI Coach chat:</b> your messages, plus your profile and recent meals and workouts as context, are sent to Gemini to write the answer. We do not store the chat.</li>
+        <li><b>Hands-free voice coach:</b> while it is on, your microphone audio, plus your profile and recent meals and workouts as context, is streamed to Gemini, which talks back and can log meals, water, sleep, steps and weight for you. We do not record or store the audio. Tap End to turn the microphone off.</li>
       </ul>
-      <p>These features need you to be signed in. NVIDIA's own privacy policy applies to their service: <a href="https://www.nvidia.com/en-us/about-nvidia/privacy-policy/" target="_blank" rel="noreferrer">nvidia.com privacy policy</a>.</p>
+      <p>These features need you to be signed in. We use Google's free Gemini API tier, under which <b>Google may use what is sent to improve its products</b>. Do not share anything you would not want Google to see. Google's terms apply: <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer">Gemini API terms</a> and <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Google privacy policy</a>.</p>
 
       <h2>5. Hosting</h2>
       <p>The app is served by <b>Vercel</b>; the database and sign-in are run by <b>Supabase</b>. All connections use HTTPS. API keys for the AI services are kept on the server, never in the app.</p>

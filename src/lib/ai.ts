@@ -1,5 +1,6 @@
 // Calls to the AI Edge Functions (synopsis 5.6, 5.7). They need sign-in; API keys stay on the server.
 import { supabase } from './supabase'
+import { get, getLog } from './store'
 import type { Meal } from '../types'
 
 async function call(fn: string, body: unknown): Promise<Response> {
@@ -54,4 +55,20 @@ export async function askCoach(messages: ChatMessage[], context: unknown, onText
 /** Optional AI form check: sends ONE camera frame (JPEG data URL) and returns a single coaching cue. */
 export async function checkForm(image: string, exercise: string): Promise<string> {
   return (await (await call('coach-vision', { image, exercise })).json()).cue
+}
+
+/** What the coach knows about the user: profile, today, last week of meals, recent workouts. */
+export function coachContext() {
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10)
+  return {
+    profile: get('profile'),
+    today: getLog(),
+    recentMeals: get('meals').filter((m) => m.date >= weekAgo).map(({ date, type, name, calories, proteinG }) => ({ date, type, name, calories, proteinG })),
+    recentWorkouts: get('sessions').slice(-5).map(({ date, sets, durationSec }) => ({ date, durationSec, sets })),
+  }
+}
+
+/** One-use token for a Gemini Live voice session (the API key stays on the server). */
+export async function liveToken(): Promise<{ token: string; model: string }> {
+  return (await call('live-token', {})).json()
 }
