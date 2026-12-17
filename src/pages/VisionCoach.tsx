@@ -13,6 +13,14 @@ const FRAME_MS = 1000 / 15 // ~15 FPS keeps phones cool and is enough for exerci
 const CUE_FRAMES = 4 // a problem must persist ~0.25 s before we show it (filters landmark noise)
 const CUE_SHOW_MS = 1500
 const AI_CUE_SHOW_MS = 5000
+const NO_WEBGL =
+  'Pose tracking needs WebGL, which is turned off in this browser. In Chrome, turn on Settings → System → "Use graphics acceleration when available" and relaunch, or try another browser.'
+
+// MediaPipe needs WebGL even on its CPU delegate (it uploads video frames as textures).
+function hasWebGL() {
+  const c = document.createElement('canvas')
+  return !!(c.getContext('webgl2') || c.getContext('webgl'))
+}
 
 interface Stats { reps: number; partials: number; holdSec: number; phase: Phase; angle: number; cue: string; fps: number }
 const EMPTY: Stats = { reps: 0, partials: 0, holdSec: 0, phase: 'hold', angle: 0, cue: '', fps: 0 }
@@ -58,6 +66,10 @@ export default function VisionCoach({ exerciseId: initial = 'squat' }: { exercis
   async function start() {
     setError('')
     setSaved('')
+    if (!hasWebGL()) {
+      setError(NO_WEBGL)
+      return
+    }
     setStatus('loading')
     try {
       const [lm, stream] = await Promise.all([
@@ -97,7 +109,15 @@ export default function VisionCoach({ exerciseId: initial = 'squat' }: { exercis
     r.lastFrame = now
 
     const video = videoRef.current!, canvas = canvasRef.current!
-    const result = r.lm.detectForVideo(video, now)
+    let result
+    try {
+      result = r.lm.detectForVideo(video, now)
+    } catch (e) {
+      // e.g. the GL context was lost mid-session: stop instead of throwing every frame
+      stop(false)
+      setError(`Pose tracking stopped: ${e instanceof Error ? e.message : String(e)}`)
+      return
+    }
     canvas.width = video.videoWidth
     canvas.height = video.videoHeight
     const ctx = canvas.getContext('2d')!
