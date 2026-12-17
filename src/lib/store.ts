@@ -59,6 +59,14 @@ export function updateLog(patch: Partial<Omit<DailyLog, 'date'>>, date: DateKey 
 
 export const newId = () => crypto.randomUUID()
 
+/** Remove all SwasthFit data from this device. */
+export function clearAll(): void {
+  for (const key of Object.keys(defaults)) {
+    localStorage.removeItem(PREFIX + key)
+    window.dispatchEvent(new CustomEvent(EVENT, { detail: key }))
+  }
+}
+
 /** React hook: re-renders when the key changes (this tab or another tab). */
 export function useStore<K extends keyof Data>(key: K): Data[K] {
   const snapshot = () => localStorage.getItem(PREFIX + key)
