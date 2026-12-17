@@ -1,7 +1,12 @@
 // Workouts, Yoga and Routines (synopsis 5.2): library, exercise details, routine planner and guided player.
 // Routes: /workouts → <Workouts />, /yoga → <Workouts tab="yoga" />, /routines → <Workouts tab="routines" />.
-import { useState } from 'react'
+// Deep links (used by the voice coach): ?exercise=<id> opens details, ?coach=<id> the form check,
+// ?start=exercise:<id> | program:<programId>:<dayIndex> | workout:<savedWorkoutId> starts the guided player.
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import type { WorkoutItem } from '../types'
+import { findExercise, itemFor, PROGRAMS } from '../lib/library'
+import { get } from '../lib/store'
 import ExerciseDetail from '../components/ExerciseDetail'
 import ExploreList from '../components/ExploreList'
 import RoutinePlanner from '../components/RoutinePlanner'
@@ -22,9 +27,36 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'routines', label: 'Routines' },
 ]
 
+/** Reads a deep link into a view, or null if the link names nothing that exists. */
+function linkedView(p: URLSearchParams): View | null {
+  const ex = p.get('exercise') ?? p.get('coach')
+  if (ex && findExercise(ex)) return p.has('coach') ? { name: 'coach', id: ex } : { name: 'detail', id: ex }
+  const [type, id, day] = (p.get('start') ?? '').split(':')
+  if (type === 'exercise') {
+    const e = findExercise(id)
+    return e ? { name: 'player', title: e.name, items: [itemFor(e)] } : null
+  }
+  if (type === 'program') {
+    const prog = PROGRAMS.find((x) => x.id === id), d = prog?.days[Number(day) || 0]
+    return prog && d ? { name: 'player', title: `${prog.name}: ${d.label}`, items: d.items } : null
+  }
+  if (type === 'workout') {
+    const w = get('workouts').find((x) => x.id === id)
+    return w?.items.length ? { name: 'player', title: w.name, items: w.items, workoutId: w.id } : null
+  }
+  return null
+}
+
 export default function Workouts({ tab: initial = 'exercise' }: { tab?: Tab }) {
   const [tab, setTab] = useState<Tab>(initial)
-  const [view, setView] = useState<View>({ name: 'list' })
+  const [params, setParams] = useSearchParams()
+  const [view, setView] = useState<View>(() => linkedView(params) ?? { name: 'list' })
+  useEffect(() => setTab(initial), [initial]) // /workouts ↔ /yoga ↔ /routines reuse this component
+  useEffect(() => {
+    const v = linkedView(params)
+    if (v) setView(v)
+    if (params.size) setParams({}, { replace: true }) // consume the link so in-page navigation is not overridden
+  }, [params, setParams])
   const back = () => setView({ name: 'list' })
   const start = (title: string, items: WorkoutItem[], workoutId?: string) => setView({ name: 'player', title, items, workoutId })
 
