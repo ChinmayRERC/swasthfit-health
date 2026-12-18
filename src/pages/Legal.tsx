@@ -25,7 +25,7 @@ export function PrivacyPolicy() {
       <p>Your profile, meals, workouts, sessions, water, steps, sleep and weight are saved in your browser's storage on your device. You can use the whole app without an account.</p>
 
       <h2>2. Camera and live form coaching</h2>
-      <p>The AI Vision Coach tracks your body with MediaPipe running <b>inside your browser</b>. Camera video is processed on your device and is <b>never uploaded</b>. Only reps, hold time, a form score and the cues shown are saved.</p>
+      <p>The AI Vision Coach tracks your body with MediaPipe running <b>inside your browser</b>. Camera video is processed on your device and is <b>not uploaded</b>, unless you turn on live voice coaching (below). Only reps, hold time, a form score and the cues shown are saved.</p>
 
       <h2>3. Optional cloud sync (after you sign in)</h2>
       <p>If you sign in (email link, Google or GitHub), your saved data is copied to our database on <b>Supabase</b> so you can use it on other devices. Row-Level Security ensures each account can read and change only its own rows.</p>
@@ -35,7 +35,7 @@ export function PrivacyPolicy() {
         <li><b>Food photo recognition:</b> the photo you choose is sent to Google's Gemini AI to estimate nutrition. We do not store the photo.</li>
         <li><b>AI form check:</b> when you tap the button, one still frame from the camera is sent to Gemini for one tip. We do not store it.</li>
         <li><b>AI Coach chat:</b> your messages, plus your profile and recent meals and workouts as context, are sent to Gemini to write the answer. We do not store the chat.</li>
-        <li><b>Hands-free voice coach:</b> while it is on, your microphone audio, plus your profile and recent meals and workouts as context, is streamed to Gemini, which talks back and can log meals, water, sleep, steps and weight for you. We do not record or store the audio. Tap End to turn the microphone off.</li>
+        <li><b>Hands-free voice coach:</b> while it is on, your microphone audio, plus your profile and recent meals and workouts as context, is streamed to Gemini, which talks back and can log meals, water, sleep, steps and weight for you. Typed messages to the AI Coach go to the same session. During a Vision Coach form check with the voice coach on, one camera frame a second is also streamed so it can coach your form. We do not record or store the audio or frames. Tap End to turn it off.</li>
       </ul>
       <p>These features need you to be signed in. We use Google's free Gemini API tier, under which <b>Google may use what is sent to improve its products</b>. Do not share anything you would not want Google to see. Google's terms apply: <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer">Gemini API terms</a> and <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Google privacy policy</a>.</p>
 

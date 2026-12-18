@@ -1,21 +1,29 @@
-// Floating hands-free voice coach (Gemini Live). Lives in the app layout so a conversation keeps going while the
-// coach opens other pages for the user.
+// Floating SwasthFit agent (Gemini Live). Lives in the app layout so a conversation keeps going while the coach opens
+// other pages; tells the coach which screen is open after every route change.
 import { useEffect, useSyncExternalStore } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import Icon from './Icon'
 import { useSession } from '../lib/supabase'
-import { setVoiceNavigator, startVoice, stopVoice, subscribeVoice, toggleMute, voiceSnapshot } from '../lib/voice'
+import { noteScreen, setVoiceNavigator, startVoice, stopVoice, subscribeVoice, toggleMute, voiceSnapshot } from '../lib/voice'
 
-const LABEL = { off: '', connecting: 'Connecting…', listening: 'Listening', speaking: 'Speaking', error: 'Stopped' }
+const LABEL = { off: '', connecting: 'Connecting…', listening: 'Listening', speaking: 'Speaking', reconnecting: 'Reconnecting…', error: 'Stopped' }
 
 export default function VoiceCoach() {
   const navigate = useNavigate()
   const signedIn = !!useSession()
   const v = useSyncExternalStore(subscribeVoice, voiceSnapshot)
+  const { pathname, search } = useLocation()
   useEffect(() => setVoiceNavigator((path) => navigate(path)), [navigate])
+  useEffect(() => noteScreen(pathname + search), [pathname, search])
 
-  if (!signedIn) return null
+  if (!signedIn)
+    return pathname === '/coach' ? null : (
+      <button type="button" className="voice-fab btn-primary" onClick={() => navigate('/coach')} aria-label="Sign in to talk to the AI coach">
+        <Icon name="mic" /> <span>Sign in to talk</span>
+      </button>
+    )
   const live = v.state !== 'off' && v.state !== 'error'
+  if (pathname === '/coach') return null // the coach page shows the whole conversation itself
 
   if (!live && v.state !== 'error')
     return (
@@ -28,15 +36,15 @@ export default function VoiceCoach() {
     <section className="voice-panel card" aria-label="Voice coach" aria-live="polite">
       <header style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <span className={`voice-dot ${v.state}`} aria-hidden />
-        <b style={{ flex: 1 }}>{v.muted && live ? 'Muted' : LABEL[v.state]}</b>
-        {live && (
+        <b style={{ flex: 1 }}>{v.muted && live ? 'Muted' : LABEL[v.state]}{v.camera && ' · camera'}</b>
+        {live && v.mode === 'voice' && (
           <button type="button" onClick={toggleMute} aria-pressed={v.muted} aria-label={v.muted ? 'Unmute microphone' : 'Mute microphone'} style={{ width: 44, padding: 0 }}>
             <Icon name={v.muted ? 'pause' : 'mic'} />
           </button>
         )}
         <button type="button" onClick={stopVoice} style={{ fontWeight: 700 }}>{live ? 'End' : 'Close'}</button>
       </header>
-      {v.lines.map((l, i) => (
+      {v.lines.slice(-6).map((l, i) => (
         <p key={i} className={`voice-line ${l.who}`}>{l.text}</p>
       ))}
       {v.state === 'listening' && !v.lines.length && <p className="muted" style={{ margin: 0 }}>Say “log 2 idli for breakfast” or “how much water today?”</p>}

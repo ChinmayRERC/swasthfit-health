@@ -1,9 +1,11 @@
 // AI Vision Coach (synopsis 5.4–5.5): live pose tracking, rep counting and form cues, all on-device.
 import Icon from '../components/Icon'
 import { DrawingUtils, PoseLandmarker } from '@mediapipe/tasks-vision'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { checkForm } from '../lib/ai'
+import { setFormControls } from '../lib/agentTools'
+import { attachCamera, detachCamera, noteToCoach, startVoice, subscribeVoice, voiceActive, voiceSnapshot } from '../lib/voice'
 import { createLandmarker } from '../lib/landmarker'
 import { EXERCISES, findRule, type ExerciseRule } from '../lib/exercises'
 import { makeBody, RepCounter, type Phase } from '../lib/pose'
@@ -63,8 +65,34 @@ export default function VisionCoach({ exerciseId: initial }: { exerciseId?: stri
   const signedIn = !!useSession()
   const [aiBusy, setAiBusy] = useState(false)
   const rule = findRule(exerciseId)!
+  const voice = useSyncExternalStore(subscribeVoice, voiceSnapshot)
+  const voiceOn = voice.state !== 'off' && voice.state !== 'error'
 
   useEffect(() => () => stop(false), []) // release the camera when leaving the page
+
+  // Live coaching: while the camera runs and the voice coach is on, the coach sees 1 frame a second.
+  const running = status === 'running'
+  useEffect(() => {
+    if (!running || !voiceOn || !videoRef.current) return
+    attachCamera(videoRef.current)
+    noteToCoach(`Camera form check started: ${rule.name} (${rule.view === 'side' ? 'side-on' : 'facing the camera'}). You can now see the user. Give one short tip to get set up.`, true)
+    return () => detachCamera()
+  }, [running, voiceOn, rule])
+
+  // The voice coach can ask for the score or stop the check.
+  const stopRef = useRef(() => {})
+  stopRef.current = () => stop()
+  useEffect(() => {
+    if (!running) return
+    setFormControls({
+      status: () => {
+        const r = run.current
+        return { exercise: rule.name, reps: r?.counter?.reps ?? 0, halfReps: r?.counter?.partials ?? 0, heldSec: r ? Math.floor(r.holdMs / 1000) : 0, lastCue: r?.shownCue || undefined, cuesSoFar: r ? [...r.cues] : [] }
+      },
+      stop: () => stopRef.current(),
+    })
+    return () => setFormControls(null)
+  }, [running, rule])
 
   // Voice coach: "check my squat form" picks the exercise and starts the camera hands-free.
   const autostart = useRef(false)
@@ -170,6 +198,14 @@ export default function VisionCoach({ exerciseId: initial }: { exerciseId?: stri
           const event = r.counter.update(angle)
           if (event === 'rep' && !r.repHadCue) r.goodReps++
           if (event === 'partial') showCue(r, r.rule.reps.partialCue, now)
+          if (event && voiceActive()) {
+            // Rep notes for the voice coach: every rep as context, a spoken nudge every 3rd rep or on a half rep.
+            const reps = r.counter.reps
+            const note = event === 'rep'
+              ? `reps: ${reps}${r.repHadCue && r.shownCue ? ` (form issue: ${r.shownCue})` : ' (clean)'}`
+              : `half rep, not full range (reps still ${reps}). Cue: ${r.rule.reps.partialCue}`
+            noteToCoach(note, event === 'partial' || reps % 3 === 0)
+          }
           if (event) r.repHadCue = false
         }
 
@@ -254,10 +290,10 @@ export default function VisionCoach({ exerciseId: initial }: { exerciseId?: stri
       // Calories = MET × body weight (kg) × hours.
       caloriesBurned: Math.round(r.rule.met * weightKg * (durationSec / 3600) * 10) / 10,
     })
-    setSaved(r.rule.hold ? `Saved: held ${holdSec} s, form score ${formScore}%.` : `Saved: ${reps} reps, form score ${formScore}%.`)
+    const result = r.rule.hold ? `Saved: held ${holdSec} s, form score ${formScore}%.` : `Saved: ${reps} reps, form score ${formScore}%.`
+    setSaved(result)
+    if (voiceActive()) noteToCoach(`Form check ended. ${result} Cues seen: ${[...r.cues].join('; ') || 'none'}. Sum it up in one or two sentences.`, true)
   }
-
-  const running = status === 'running'
   return (
     <section style={{ maxWidth: 720, margin: '0 auto', padding: '24px 16px' }}>
       <header className="page-header"><div><p className="eyebrow">Real-time form check</p><h1>Vision Coach</h1></div></header>
@@ -276,7 +312,7 @@ export default function VisionCoach({ exerciseId: initial }: { exerciseId?: stri
       </label>
       <p className="tip" style={{ margin: '12px 0' }}>
         Tip: stand {rule.view === 'side' ? 'side-on to' : 'facing'} the camera, about 2–3 m away, with your whole body in view.
-        Video stays on your device.
+        Video stays on your device unless you turn on the live voice coach, which sees 1 frame a second while it runs.
       </p>
 
       <div style={{ position: 'relative', background: '#18261F', borderRadius: 24, overflow: 'hidden', aspectRatio: '4 / 3' }}>
@@ -320,6 +356,11 @@ export default function VisionCoach({ exerciseId: initial }: { exerciseId?: stri
         <>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button className="btn-primary" style={{ flex: '1 1 160px', minHeight: 52 }} onClick={() => stop()}>End and save</button>
+          {!voiceOn && signedIn && (
+            <button className="btn-soft" style={{ flex: '1 1 200px', minHeight: 52 }} onClick={() => void startVoice()} title="The voice coach watches (1 frame a second) and talks you through it">
+              <Icon name="mic" size={18} />Coach me live
+            </button>
+          )}
           <button className="btn-soft" style={{ flex: '1 1 220px', minHeight: 52 }} onClick={askAi} disabled={!signedIn || aiBusy} title={signedIn ? 'Sends one photo of this moment to the AI coach' : 'Sign in to use the AI form check'}>
             {aiBusy ? 'Checking…' : <><Icon name="spark" size={18} />Ask AI about my form</>}
           </button>
@@ -329,7 +370,14 @@ export default function VisionCoach({ exerciseId: initial }: { exerciseId?: stri
           </p>
         </>
       ) : (
-        <button className="btn-primary" style={{ minHeight: 52, width: '100%' }} onClick={start} disabled={status === 'loading'}><Icon name="camera" size={18} />Start camera</button>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button className="btn-primary" style={{ flex: '1 1 200px', minHeight: 52 }} onClick={start} disabled={status === 'loading'}><Icon name="camera" size={18} />Start camera</button>
+          {signedIn && !voiceOn && (
+            <button className="btn-soft" style={{ flex: '1 1 200px', minHeight: 52 }} onClick={() => { void startVoice(); void start() }} disabled={status === 'loading'}>
+              <Icon name="mic" size={18} />Start with live voice coach
+            </button>
+          )}
+        </div>
       )}
       {error && <p role="alert" style={{ color: '#dc2626' }}>{error}</p>}
       {saved && <p>{saved}</p>}

@@ -158,10 +158,12 @@ label:has(> input[type='checkbox']), label:has(> input[type='radio']) { display:
 .voice-dot { width: 12px; height: 12px; border-radius: 50%; background: #9aa59d; }
 .voice-dot.listening { background: var(--green); animation: voice-pulse 1.4s ease-in-out infinite; }
 .voice-dot.speaking { background: #2563eb; animation: voice-pulse 0.7s ease-in-out infinite; }
-.voice-dot.connecting { background: #d97706; }
+.voice-dot.connecting, .voice-dot.reconnecting { background: #d97706; }
+.voice-dot.reconnecting { animation: voice-pulse 1s ease-in-out infinite; }
 .voice-dot.error { background: #dc2626; }
 .voice-line { margin: 0; font-size: 14px; }
 .voice-line.you { color: var(--muted); }
+.voice-line.action { color: var(--muted); font-size: 12px; }
 @keyframes voice-pulse { 50% { transform: scale(1.4); opacity: 0.6; } }
 @media (prefers-reduced-motion: reduce) { .voice-dot { animation: none !important; } }
 @media (max-width: 600px) {
