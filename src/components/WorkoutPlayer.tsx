@@ -4,6 +4,7 @@ import type { Session, WorkoutItem } from '../types'
 import { findExercise } from '../lib/library'
 import { newId, today, upsert, useStore } from '../lib/store'
 import { kcal } from '../lib/workout'
+import { setWorkoutControls } from '../lib/agentTools'
 import { card, muted, row } from './ui'
 
 type Phase = 'work' | 'rest' | 'done'
@@ -41,6 +42,24 @@ export default function WorkoutPlayer({ title, items, workoutId, onExit }: Props
     if (phase === 'work' && holding && elapsed >= holdTotal) finishSet()
     else if (phase === 'rest' && elapsed >= item.restSec) next()
   })
+
+  // The voice coach can check and drive the workout ("done", "skip rest", "finish").
+  const api = useRef({ status: () => ({}), doneSet: () => {}, skip: () => {}, finish: () => {}, exit: () => {} })
+  api.current = {
+    status: () => ({
+      workout: title, phase, exercise: ex?.name, exerciseNumber: idx + 1, of: items.length, set, sets: item?.sets,
+      reps: item?.reps, holdSec: item?.holdSec, timerRunning: holding,
+      secondsLeft: phase === 'rest' ? Math.max(0, Math.round(item.restSec - elapsed)) : holding ? Math.max(0, Math.round(holdTotal - elapsed)) : undefined,
+    }),
+    doneSet: () => { if (phase === 'work') finishSet() },
+    skip: () => { if (phase !== 'done') next() },
+    finish: () => { if (phase !== 'done') finish() },
+    exit: onExit,
+  }
+  useEffect(() => {
+    setWorkoutControls({ status: () => api.current.status(), doneSet: () => api.current.doneSet(), skip: () => api.current.skip(), finish: () => api.current.finish(), exit: () => api.current.exit() })
+    return () => setWorkoutControls(null)
+  }, [])
 
   function begin(p: Phase) {
     phaseStart.current = Date.now()
