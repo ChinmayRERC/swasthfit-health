@@ -19,6 +19,9 @@ Deno.serve(async (req) => {
         newSessionExpireTime: new Date(now + 60_000).toISOString(),
         expireTime: new Date(now + 30 * 60_000).toISOString(),
         liveConnectConstraints: { model: LIVE }, // the token can only open the voice coach model
+        // Without this, constraints lock EVERY setting: Google then ignores the app's instructions and tools and
+        // the coach answers "I can't control the app". [] locks only what the constraints set (the model).
+        lockAdditionalFields: [],
       },
     })
     if (!token.name) throw new Error('live-token: no token name in response')

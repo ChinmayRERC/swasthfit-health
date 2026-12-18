@@ -279,7 +279,11 @@ async function connect(r: Run) {
     callbacks: {
       onmessage: (m) => { if (gen === r.gen) onMessage(r, m) },
       onerror: (e) => { if (gen === r.gen && !r.stopped) void reconnect(r, e.message || 'connection error') },
-      onclose: (e) => { if (gen === r.gen && !r.stopped) void reconnect(r, e.reason || 'connection closed') },
+      onclose: (e) => {
+        if (gen !== r.gen || r.stopped) return
+        if (/quota|exhausted/i.test(e.reason ?? '')) fail(r, new Error(e.reason)) // retrying will not help
+        else void reconnect(r, e.reason || 'connection closed')
+      },
     },
   })
   if (r.stopped || gen !== r.gen) { session.close(); return }
@@ -377,9 +381,10 @@ export const voiceActive = () => !!run && !run.stopped
 // ---------- stop / mute ----------
 
 function micError(e: unknown) {
-  return e instanceof DOMException && e.name === 'NotAllowedError'
-    ? 'Microphone permission was denied. Allow it in your browser settings and try again.'
-    : e instanceof Error ? e.message : String(e)
+  const msg = e instanceof Error ? e.message : String(e)
+  if (e instanceof DOMException && e.name === 'NotAllowedError') return 'Microphone permission was denied. Allow it in your browser settings and try again.'
+  if (/quota|resource.?exhausted|rate limit/i.test(msg)) return 'The coach has used up its free Google Gemini limit for now. Please try again later.'
+  return msg
 }
 
 function fail(r: Run, e: unknown) {

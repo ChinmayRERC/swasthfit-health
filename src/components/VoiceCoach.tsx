@@ -13,8 +13,8 @@ export default function VoiceCoach() {
   const signedIn = !!useSession()
   const v = useSyncExternalStore(subscribeVoice, voiceSnapshot)
   const { pathname, search } = useLocation()
-  useEffect(() => setVoiceNavigator((path) => navigate(path)), [navigate])
-  useEffect(() => noteScreen(pathname + search), [pathname, search])
+  useEffect(() => { setVoiceNavigator((path) => { void navigate(path) }) }, [navigate])
+  useEffect(() => { noteScreen(pathname + search) }, [pathname, search])
 
   if (!signedIn)
     return pathname === '/coach' ? null : (
