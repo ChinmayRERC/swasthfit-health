@@ -126,7 +126,7 @@ export default function FoodLogger() {
                 <button className="btn-primary" style={{ minHeight: 52, width: '100%' }} onClick={analyse} disabled={busy}>{busy ? 'Analysing… (5–15 s)' : <><Icon name="spark" size={18} />Estimate nutrition</>}</button>
               </>
             )}
-            <p style={{ fontSize: 13, color: '#829087' }}>The photo is sent to Google's Gemini AI only to estimate nutrition; we do not store it.</p>
+            <p style={{ fontSize: 13, color: '#829087' }}>The photo is sent to NVIDIA's AI (or Google's Gemini if NVIDIA is busy) only to estimate nutrition; we do not store it.</p>
           </div>
         )}
 
