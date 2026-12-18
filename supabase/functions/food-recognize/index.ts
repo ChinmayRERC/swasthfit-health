@@ -1,6 +1,9 @@
-// food-recognize (synopsis 5.6): meal photo -> Google Gemini Flash -> dish, portion, calories, macros.
+// food-recognize (synopsis 5.6): meal photo -> dish, portion, calories, macros.
+// Main model: NVIDIA Nemotron 3.5 Super VL (NVIDIA_API_KEY). If NVIDIA fails or has no key, Google Gemini answers
+// instead (GEMINI_API_KEY), so the user still gets an estimate.
 import { asUser, cors, json } from '../_shared/http.ts'
 import { friendly, generate, geminiKey, imagePart } from '../_shared/gemini.ts'
+import { NVIDIA_VISION, nvidiaKey, visionJson } from '../_shared/nvidia.ts'
 import { APP_CONTEXT } from '../_shared/app.ts'
 
 const SYSTEM = `You estimate nutrition from meal photos for the SwasthFit app's Food logger. The user checks and edits your estimate before saving.
@@ -24,10 +27,21 @@ Deno.serve(async (req) => {
   const { image } = await req.json().catch(() => ({}))
   if (typeof image !== 'string' || !image) return json({ error: 'image (base64 or data URL) is required' }, 400)
   if (image.length > MAX_IMAGE_CHARS) return json({ error: 'Image too large; please use a smaller photo' }, 413)
-  if (!geminiKey()) return json({ error: 'Food recognition is not configured (GEMINI_API_KEY missing)' }, 503)
+  if (!nvidiaKey() && !geminiKey()) return json({ error: 'Food recognition is not configured (NVIDIA_API_KEY missing)' }, 503)
 
   try {
-    const text = await generate([{ role: 'user', parts: [{ text: PROMPT }, imagePart(image)] }], { system: SYSTEM, json: true, temperature: 0.1, maxTokens: 2048 })
+    let text = ''
+    if (nvidiaKey()) {
+      try {
+        text = await visionJson({ system: SYSTEM, prompt: PROMPT, image, timeoutMs: 30000 })
+        if (!/\{[\s\S]*\}/.test(text)) throw new Error(`no JSON in ${text.slice(0, 200)}`)
+      } catch (e) {
+        if (!geminiKey()) throw e
+        console.warn(`food-recognize: ${NVIDIA_VISION} failed, using Gemini:`, (e as Error)?.message?.slice(0, 300))
+        text = ''
+      }
+    }
+    if (!text) text = await generate([{ role: 'user', parts: [{ text: PROMPT }, imagePart(image)] }], { system: SYSTEM, json: true, temperature: 0.1, maxTokens: 2048 })
     const found = text.match(/\{[\s\S]*\}/)
     if (!found) throw new Error(`food-recognize: no JSON in ${text.slice(0, 200)}`)
     const r = JSON.parse(found[0])

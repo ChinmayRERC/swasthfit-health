@@ -1,0 +1,40 @@
+// NVIDIA API catalog (build.nvidia.com), OpenAI-compatible. The key lives only in Edge Function secrets: NVIDIA_API_KEY.
+// Free trial keys are rate-limited; the content may be used under NVIDIA's API trial terms.
+
+export const NVIDIA_VISION = 'nvidia/nemotron-3.5-super-vl-120b-a12b' // reads images; reasoning switched off below
+
+const URL = 'https://integrate.api.nvidia.com/v1/chat/completions'
+
+export const nvidiaKey = () => Deno.env.get('NVIDIA_API_KEY') ?? ''
+
+/** Error with the HTTP status from NVIDIA, so callers can tell rate limits and outages apart. */
+export class NvidiaError extends Error {
+  constructor(readonly status: number, detail: string) {
+    super(`NVIDIA ${status}: ${detail.slice(0, 500)}`)
+  }
+}
+
+/** One image + prompt -> the model's JSON object (as text). No reasoning tokens, JSON mode on. */
+export async function visionJson(o: { system: string; prompt: string; image: string; timeoutMs?: number }): Promise<string> {
+  const url = o.image.startsWith('data:') ? o.image : `data:image/jpeg;base64,${o.image}`
+  const res = await fetch(URL, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${nvidiaKey()}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({
+      model: NVIDIA_VISION,
+      messages: [
+        { role: 'system', content: o.system },
+        { role: 'user', content: [{ type: 'text', text: o.prompt }, { type: 'image_url', image_url: { url } }] },
+      ],
+      reasoning_effort: 'none', // straight answer, faster
+      response_format: { type: 'json_object' },
+      temperature: 0.2,
+      max_tokens: 1024,
+      stream: false,
+    }),
+    signal: AbortSignal.timeout(o.timeoutMs ?? 30000),
+  })
+  if (!res.ok) throw new NvidiaError(res.status, await res.text())
+  const data = await res.json()
+  return String(data.choices?.[0]?.message?.content ?? '')
+}
