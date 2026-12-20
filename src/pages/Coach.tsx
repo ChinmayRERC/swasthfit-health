@@ -16,7 +16,7 @@ export default function Coach() {
   const endRef = useRef<HTMLDivElement>(null)
   const live = v.state !== 'off' && v.state !== 'error'
 
-  useEffect(() => endRef.current?.scrollIntoView({ block: 'end' }), [v.lines])
+  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }) }, [v.lines])
 
   function send(text: string) {
     if (!text.trim()) return
