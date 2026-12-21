@@ -1,0 +1,12 @@
+[build]
+target = "index.html"
+dist = "dist"
+# Subresource integrity hashes on the wasm and JS files.
+filehash = true
+
+[serve]
+port = 8080
+
+# During `trunk serve`, send /api calls to the Rust server.
+[[proxy]]
+backend = "http://127.0.0.1:10000/api/"
