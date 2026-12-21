@@ -1,5 +1,6 @@
 // Self-check for the exercise library and programs. Run: npm test
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { EXERCISES } from './exercises.ts'
 import { toExercise } from './exercisedb.ts'
 import { addRemote, needsLoading, LIBRARY, MUSCLES, PROGRAMS, WORKOUTS, YOGA, findExercise } from './library.ts'
@@ -15,6 +16,7 @@ for (const e of LIBRARY) {
   assert.ok(e.met >= 1 && e.met <= 12, `${e.id}: MET`)
   for (const m of [...e.primary, ...e.secondary]) assert.ok(muscles.has(m), `${e.id}: muscle ${m}`)
 }
+for (const e of YOGA) assert.ok(existsSync(new URL(`../../public${e.gifUrl}`, import.meta.url)), `${e.id}: animation file (see tools/yoga)`)
 for (const p of PROGRAMS)
   for (const d of p.days) for (const it of d.items) assert.ok(findExercise(it.exerciseId), `${p.id}/${d.label}: ${it.exerciseId}`)
 

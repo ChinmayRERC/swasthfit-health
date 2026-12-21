@@ -62,10 +62,10 @@ export default function ExerciseDetail({ id, onBack, onStart, onCoach }: Props) 
       </div>
 
       {needsLoading(id) && <p style={muted} role="status">Loading details. They need an internet connection.</p>}
-      {e.source && !needsLoading(id) && (
+      {(e.source || e.gifUrl) && !needsLoading(id) && (
         <figure className="exercise-figure">
-          <ExerciseGif url={e.gifUrl} name={e.name} />
-          <figcaption style={{ ...muted, fontSize: 12 }}>Animation: ExerciseDB</figcaption>
+          <ExerciseGif url={e.gifUrl} name={e.name} icon={e.kind === 'yoga' ? 'yoga' : 'dumbbell'} />
+          <figcaption style={{ ...muted, fontSize: 12 }}>{e.source ? 'Animation: ExerciseDB' : e.primary.length > 0 && 'Red shows the main muscles; lighter red, the ones that help.'}</figcaption>
         </figure>
       )}
 

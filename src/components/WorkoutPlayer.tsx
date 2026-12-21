@@ -137,7 +137,7 @@ export default function WorkoutPlayer({ title, items, workoutId, onExit }: Props
       ) : (
         <div style={{ ...card, marginTop: 12 }}>
           <h3 style={{ marginTop: 0 }}>{ex.name}</h3>
-          {ex.gifUrl && <div className="exercise-figure"><ExerciseGif url={ex.gifUrl} name={ex.name} /></div>}
+          {ex.gifUrl && <div className="exercise-figure"><ExerciseGif url={ex.gifUrl} name={ex.name} icon={ex.kind === 'yoga' ? 'yoga' : 'dumbbell'} /></div>}
           <p style={{ fontSize: 22 }}>Set {set} of {item.sets}: <b>{target}</b></p>
           {item.holdSec ? (
             holding ? (
