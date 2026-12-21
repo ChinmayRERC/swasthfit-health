@@ -1,9 +1,0 @@
-/target
-/frontend/dist
-/dist
-.env
-.env.*
-!.env.example
-*.bak
-*.pem
-.DS_Store
