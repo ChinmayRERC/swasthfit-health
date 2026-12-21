@@ -4,6 +4,7 @@
 // anything else on screen (screen.ts). Risky changes need `confirmed: true`, set only after the user says yes.
 import type { FunctionCall, FunctionDeclaration } from '@google/genai'
 import { EXERCISES } from './exercises'
+import { searchExercises } from './exercisedb'
 import { findExercise, LIBRARY, PROGRAMS } from './library'
 import { targetsFor } from './profile'
 import { lastDays, latestWeight } from './progress'
@@ -144,7 +145,7 @@ export const TOOLS: FunctionDeclaration[] = [
   // workouts
   {
     name: 'find_in_library',
-    description: "Search exercises, yoga poses, ready-made programs and the user's saved routines by name, muscle, equipment or goal. Returns ids for open_exercise, start_workout and create_routine.",
+    description: "Search exercises (the app's own, which have form checks and programs, plus 1,500 more under moreExercises), yoga poses, ready-made programs and the user's saved routines by name, muscle, equipment or goal. Returns ids for open_exercise, start_workout and create_routine.",
     parameters: {
       type: 'OBJECT', required: ['query'],
       properties: { query: { type: S, description: 'e.g. "push up", "abs", "dumbbell", "surya namaskar", "beginner program"' } },
@@ -266,6 +267,17 @@ function findInLibrary(query: string) {
   }
 }
 
+/** The app's own library first, then matches from the 1,500 ExerciseDB exercises when online. */
+async function findEverywhere(query: string) {
+  const own = findInLibrary(query)
+  try {
+    const { items, total } = await searchExercises({ name: query }, AbortSignal.timeout(5000), 10)
+    return { ...own, moreExercises: items.map((e) => ({ id: e.id, name: e.name, equipment: e.equipment })), moreTotal: total }
+  } catch {
+    return own
+  }
+}
+
 function dayTotals(date: string) {
   const meals = get('meals').filter((m) => m.date === date)
   const sum = (k: 'calories' | 'proteinG' | 'carbsG' | 'fatG') => meals.reduce((s, m) => s + m[k], 0)
@@ -341,7 +353,7 @@ function updateProfile(a: Record<string, unknown>) {
 // ---------- the executor ----------
 
 /** Runs one coach tool call. Every result is a small JSON object the coach reads. */
-export function runTool(call: Pick<FunctionCall, 'name' | 'args'>): Record<string, unknown> {
+export function runTool(call: Pick<FunctionCall, 'name' | 'args'>): Record<string, unknown> | Promise<Record<string, unknown>> {
   const a = (call.args ?? {}) as Record<string, unknown>
   switch (call.name) {
     case 'log_meal': {
@@ -413,7 +425,7 @@ export function runTool(call: Pick<FunctionCall, 'name' | 'args'>): Record<strin
       history.back()
       return { ok: true }
     case 'find_in_library':
-      return findInLibrary(String(a.query ?? ''))
+      return findEverywhere(String(a.query ?? ''))
     case 'open_exercise': {
       const ex = findExercise(String(a.id))
       if (!ex) return { ok: false, error: 'unknown id; use find_in_library' }

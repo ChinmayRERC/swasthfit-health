@@ -5,7 +5,7 @@
 // - Tools: agentTools.ts, everything the coach can do inside the app (and nothing outside it).
 // - Survives drops: session resumption + automatic reconnect (goAway, network blips, the 15-minute limit).
 // Audio/video go straight from the browser to Google with a one-use token from the live-token Edge Function.
-import type { LiveServerMessage, Session } from '@google/genai'
+import type { FunctionCall, LiveServerMessage, Session } from '@google/genai'
 import { APP_CONTEXT } from './appContext'
 import { actionLabel, PAGES, runTool, setEndSession, setNavigator, TOOLS } from './agentTools'
 import { coachContext, liveToken } from './ai'
@@ -333,19 +333,27 @@ function onMessage(r: Run, m: LiveServerMessage) {
   if (c?.inputTranscription?.text) addLine('you', c.inputTranscription.text)
   if (c?.outputTranscription?.text) addLine('coach', c.outputTranscription.text)
   if (m.toolCall?.functionCalls?.length) {
-    const functionResponses = m.toolCall.functionCalls.map((call) => {
-      let response: Record<string, unknown>
-      try {
-        response = runTool(call)
-      } catch (e) {
-        response = { ok: false, error: e instanceof Error ? e.message : String(e) }
-      }
-      const label = actionLabel(call.name ?? '', call.args as Record<string, unknown>, response)
-      if (label) addLine('action', label)
-      return { id: call.id, name: call.name, response }
-    })
-    r.session?.sendToolResponse({ functionResponses })
+    const functionCalls = m.toolCall.functionCalls
+    void answer(r, functionCalls)
   }
+}
+
+/** Runs the tools in order and sends the results back. */
+async function answer(r: Run, calls: FunctionCall[]) {
+  const session = r.session
+  const functionResponses = []
+  for (const call of calls) {
+    let response: Record<string, unknown>
+    try {
+      response = await runTool(call)
+    } catch (e) {
+      response = { ok: false, error: e instanceof Error ? e.message : String(e) }
+    }
+    const label = actionLabel(call.name ?? '', call.args as Record<string, unknown>, response)
+    if (label) addLine('action', label)
+    functionResponses.push({ id: call.id, name: call.name, response })
+  }
+  if (!r.stopped && r.session === session) session?.sendToolResponse({ functionResponses })
 }
 
 // ---------- camera (Vision Coach) ----------

@@ -2,9 +2,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Session, WorkoutItem } from '../types'
 import { findExercise } from '../lib/library'
+import { useRemote } from '../lib/useRemote'
 import { newId, today, upsert, useStore } from '../lib/store'
 import { kcal } from '../lib/workout'
 import { setWorkoutControls } from '../lib/agentTools'
+import ExerciseGif from './ExerciseGif'
 import { card, muted, row } from './ui'
 
 type Phase = 'work' | 'rest' | 'done'
@@ -24,6 +26,7 @@ export default function WorkoutPlayer({ title, items, workoutId, onExit }: Props
   const phaseStart = useRef(Date.now())
   const done = useRef<DoneSet[]>([])
 
+  useRemote(items.map((i) => i.exerciseId))
   const item = items[idx]
   const ex = item && findExercise(item.exerciseId)
   const perSide = !!ex?.rx.perSide
@@ -134,6 +137,7 @@ export default function WorkoutPlayer({ title, items, workoutId, onExit }: Props
       ) : (
         <div style={{ ...card, marginTop: 12 }}>
           <h3 style={{ marginTop: 0 }}>{ex.name}</h3>
+          {ex.gifUrl && <div className="exercise-figure"><ExerciseGif url={ex.gifUrl} name={ex.name} /></div>}
           <p style={{ fontSize: 22 }}>Set {set} of {item.sets}: <b>{target}</b></p>
           {item.holdSec ? (
             holding ? (

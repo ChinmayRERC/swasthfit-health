@@ -5,6 +5,7 @@ import BarChart from '../components/BarChart'
 import BodyMap from '../components/BodyMap'
 import { grid, muted, page, row } from '../components/ui'
 import { useStore } from '../lib/store'
+import { useRemote } from '../lib/useRemote'
 import {
   bmi, lastDays, latestWeight, setsPerMuscle, SLEEP_BAND, STEP_GOAL, strengthDays, waterGoalMl, whoMinutes, WHO_WEEKLY_MIN,
 } from '../lib/progress'
@@ -23,6 +24,7 @@ export default function Progress() {
   const log = (d: string) => logs.find((l) => l.date === d)
   const onDay = (d: string) => sessions.filter((s) => s.date === d)
   const weekSessions = sessions.filter((s) => s.date >= week[0])
+  useRemote(sessions.filter((s) => s.date >= days[0]).flatMap((s) => s.sets.map((x) => x.exerciseId))) // names and muscles for the body map
 
   const weightKg = latestWeight(logs, profile)
   const b = bmi(weightKg ?? 0, profile?.heightCm ?? 0)

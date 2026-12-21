@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import type { Weekday, Workout, WorkoutItem } from '../types'
 import { findExercise, itemFor, LIBRARY, PROGRAMS, type Program } from '../lib/library'
+import { useRemote } from '../lib/useRemote'
 import { newId, remove, upsert, useStore } from '../lib/store'
 import { estimateMinutes, todayWeekday, WEEKDAYS } from '../lib/workout'
 import { card, chip, grid, muted, row } from './ui'
@@ -121,6 +122,7 @@ export default function RoutinePlanner({ onStart }: Props) {
 function Builder({ initial, onDone }: { initial: Workout; onDone: () => void }) {
   const [w, setW] = useState<Workout>(initial)
   const [pick, setPick] = useState(LIBRARY[0].id)
+  useRemote(w.items.map((i) => i.exerciseId))
   const setItem = (i: number, patch: Partial<WorkoutItem>) => setW({ ...w, items: w.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) })
   const num = (v: string) => Math.max(0, Math.round(Number(v) || 0))
 
@@ -158,6 +160,7 @@ function Builder({ initial, onDone }: { initial: Workout; onDone: () => void }) 
         </select>
         <button onClick={() => setW({ ...w, items: [...w.items, itemFor(findExercise(pick)!)] })}>+ Add exercise</button>
       </div>
+      <p style={muted}>To add one of the 1,500 library exercises, save this workout, then open the exercise in Library and choose this workout.</p>
       <p style={muted}>≈ {estimateMinutes(w.items)} minutes</p>
       <div style={row}>
         <button disabled={!w.items.length || !w.name.trim() || w.items.some((it) => !it.reps && !it.holdSec)}

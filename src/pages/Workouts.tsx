@@ -8,13 +8,14 @@ import type { WorkoutItem } from '../types'
 import { findExercise, itemFor, PROGRAMS } from '../lib/library'
 import { get } from '../lib/store'
 import ExerciseDetail from '../components/ExerciseDetail'
+import ExerciseLibrary from '../components/ExerciseLibrary'
 import ExploreList from '../components/ExploreList'
 import RoutinePlanner from '../components/RoutinePlanner'
 import WorkoutPlayer from '../components/WorkoutPlayer'
 import { page } from '../components/ui'
 import VisionCoach from './VisionCoach'
 
-type Tab = 'exercise' | 'yoga' | 'routines'
+type Tab = 'library' | 'exercise' | 'yoga' | 'routines'
 type View =
   | { name: 'list' }
   | { name: 'detail'; id: string }
@@ -22,7 +23,8 @@ type View =
   | { name: 'coach'; id: string }
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'exercise', label: 'Exercises' },
+  { id: 'library', label: 'Library' },
+  { id: 'exercise', label: 'Basics' },
   { id: 'yoga', label: 'Yoga' },
   { id: 'routines', label: 'Routines' },
 ]
@@ -47,7 +49,7 @@ function linkedView(p: URLSearchParams): View | null {
   return null
 }
 
-export default function Workouts({ tab: initial = 'exercise' }: { tab?: Tab }) {
+export default function Workouts({ tab: initial = 'library' }: { tab?: Tab }) {
   const [tab, setTab] = useState<Tab>(initial)
   const [params, setParams] = useSearchParams()
   const [view, setView] = useState<View>(() => linkedView(params) ?? { name: 'list' })
@@ -83,7 +85,9 @@ export default function Workouts({ tab: initial = 'exercise' }: { tab?: Tab }) {
               </button>
             ))}
           </div>
-          {tab === 'routines' ? <RoutinePlanner onStart={start} /> : <ExploreList kind={tab} onOpen={(id) => setView({ name: 'detail', id })} />}
+          {tab === 'routines' ? <RoutinePlanner onStart={start} />
+            : tab === 'library' ? <ExerciseLibrary onOpen={(id) => setView({ name: 'detail', id })} />
+              : <ExploreList kind={tab} onOpen={(id) => setView({ name: 'detail', id })} />}
         </>
       )}
     </div>

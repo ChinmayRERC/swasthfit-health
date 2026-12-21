@@ -1,7 +1,8 @@
 // Self-check for the exercise library and programs. Run: npm test
 import assert from 'node:assert/strict'
 import { EXERCISES } from './exercises.ts'
-import { LIBRARY, MUSCLES, PROGRAMS, WORKOUTS, YOGA, findExercise } from './library.ts'
+import { toExercise } from './exercisedb.ts'
+import { addRemote, needsLoading, LIBRARY, MUSCLES, PROGRAMS, WORKOUTS, YOGA, findExercise } from './library.ts'
 
 const muscles = new Set(MUSCLES.map((m) => m.id))
 assert.equal(new Set(LIBRARY.map((e) => e.id)).size, LIBRARY.length, 'unique ids')
@@ -16,4 +17,16 @@ for (const e of LIBRARY) {
 }
 for (const p of PROGRAMS)
   for (const d of p.days) for (const it of d.items) assert.ok(findExercise(it.exerciseId), `${p.id}/${d.label}: ${it.exerciseId}`)
+
+// ExerciseDB exercises: made-up record in the API's shape
+const api = { exerciseId: 'x1', name: 'test press', gifUrl: 'https://example.test/x1.gif', bodyParts: ['chest'], equipments: ['bodyweight'],
+  targetMuscles: ['pectorals'], secondaryMuscles: ['triceps', 'deltoids', 'pectorals', 'unknown muscle'], instructions: ['Step:1 Lie down.', 'Step:2 Press up.'] }
+assert.ok(needsLoading('edb-x1') && findExercise('edb-x1')!.rx.sets > 0, 'saved id works before its details load')
+addRemote([toExercise(api)])
+const ex = findExercise('edb-x1')!
+assert.equal(needsLoading('edb-x1'), false)
+assert.deepEqual([ex.name, ex.category, ex.equipment, ex.primary, ex.secondary, ex.steps],
+  ['Test press', 'upper body', ['none'], ['chest'], ['triceps', 'shoulders'], ['Lie down.', 'Press up.']])
+assert.equal(toExercise({ ...api, name: 'calf stretch' }).rx.holdSec, 30, 'stretches are timed')
+assert.equal(findExercise('nope'), undefined)
 console.log(`library: all checks passed (${WORKOUTS.length} workouts, ${YOGA.length} yoga, ${PROGRAMS.length} programs)`)
