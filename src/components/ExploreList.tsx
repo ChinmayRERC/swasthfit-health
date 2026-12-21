@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react'
 import type { Exercise } from '../types'
 import { LIBRARY, MUSCLES } from '../lib/library'
+import ExerciseGif from './ExerciseGif'
 import Icon from './Icon'
 import { chip, grid, muted, row } from './ui'
 
@@ -52,10 +53,19 @@ export default function ExploreList({ kind, onOpen }: { kind: Exercise['kind']; 
         <label><input type="checkbox" checked={coachOnly} onChange={(e) => setCoachOnly(e.target.checked)} /> AI coach</label>
       </div>
       <p style={muted}>{shown.length} of {items.length} {kind === 'yoga' ? 'poses and practices' : 'exercises'}</p>
-      <div style={grid}>
-        {shown.map((e) => (
+      <div className={kind === 'yoga' ? 'exercise-grid' : undefined} style={kind === 'yoga' ? undefined : grid}>
+        {shown.map((e) => e.gifUrl ? (
+          <button type="button" key={e.id} className="exercise-tile" onClick={() => onOpen(e.id)}>
+            <ExerciseGif url={e.gifUrl} name={e.name} icon="yoga" />
+            <span className="exercise-tile-body">
+              <b>{e.name}</b>
+              <span style={{ ...muted, fontSize: 13 }}>{label(e.category)} · {label(e.difficulty)}</span>
+              <span>{e.hasFormCoach && <span style={chip}>AI coach</span>}<span style={{ ...chip, background: '#EEF1EB', color: '#3E4E43' }}>{e.rx.sets} × {e.rx.reps ?? `${e.rx.holdSec} s`}</span></span>
+            </span>
+          </button>
+        ) : (
           <button type="button" key={e.id} className="exercise-card" onClick={() => onOpen(e.id)}>
-            <span className="icon-tile" style={{ width: 48, height: 48, borderRadius: 14, background: 'var(--green-tint)', color: 'var(--green)' }}><Icon name={e.kind === 'yoga' ? 'yoga' : 'dumbbell'} size={24} /></span>
+            <span className="icon-tile" style={{ width: 48, height: 48, borderRadius: 14, background: 'var(--green-tint)', color: 'var(--green)' }}><Icon name="dumbbell" size={24} /></span>
             <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
               <b style={{ fontSize: 16 }}>{e.name}</b>
               <span style={muted}>{label(e.category)} · {label(e.difficulty)} · {e.equipment.join(', ')}</span>

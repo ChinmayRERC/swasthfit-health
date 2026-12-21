@@ -79,6 +79,7 @@ export interface Exercise {
   hasFormCoach: boolean
   /** Set for exercises loaded live from ExerciseDB; their ids start with 'edb-'. */
   source?: 'exercisedb'
+  /** Animated demonstration: ExerciseDB's, or our own for yoga (public/yoga-poses). */
   gifUrl?: string
 }
 

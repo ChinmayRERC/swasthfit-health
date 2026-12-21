@@ -5,6 +5,7 @@
 // General fitness education, not medical advice. Ids of rep/hold exercises must match src/lib/exercises.ts.
 import type { Exercise, Level, Muscle, Rx, WorkoutItem } from '../types'
 import { findRule } from './exercises.ts'
+import { MORE_YOGA } from './moreYoga.ts'
 
 export const MUSCLES: { id: Muscle; label: string }[] = [
   { id: 'neck', label: 'Neck' }, { id: 'traps', label: 'Trapezius' }, { id: 'shoulders', label: 'Shoulders' },
@@ -21,7 +22,7 @@ export const GENERAL_SAFETY =
 const reps = (sets: number, n: number, restSec = 60, perSide = false): Rx => ({ sets, reps: n, restSec, perSide })
 const hold = (sets: number, sec: number, restSec = 30, perSide = false): Rx => ({ sets, holdSec: sec, restSec, perSide })
 
-type Raw = Omit<Exercise, 'hasFormCoach' | 'kind' | 'tips' | 'mistakes' | 'safety' | 'benefits' | 'secondary' | 'equipment'> &
+export type Raw = Omit<Exercise, 'hasFormCoach' | 'kind' | 'tips' | 'mistakes' | 'safety' | 'benefits' | 'secondary' | 'equipment'> &
   Partial<Pick<Exercise, 'tips' | 'mistakes' | 'safety' | 'benefits' | 'secondary' | 'equipment'>>
 
 const STRENGTH_SAFETY = ['Breathe out on the effort; never hold your breath.']
@@ -601,7 +602,8 @@ export const YOGA: Exercise[] = build('yoga', [
     steps: ['Lie on your back, limbs apart, palms up.', 'Close your eyes.', 'Relax the whole body part by part.', 'Rest for 3–10 minutes.'],
     safety: ['After the first trimester of pregnancy, lie on your side instead (ACOG).'],
     benefits: ['Very beneficial in the management of stress (CYP).'], rx: hold(1, 180, 0), met: 1.0, metCode: 'rest (1 MET)' },
-])
+  ...MORE_YOGA,
+]).map((e) => ({ ...e, gifUrl: `/yoga-poses/${e.id}.webp` })) // animations made by tools/yoga
 
 export const LIBRARY: Exercise[] = [...WORKOUTS, ...YOGA]
 
