@@ -77,6 +77,9 @@ export interface Exercise {
   metCode: string
   /** True when the AI Vision Coach has form rules for it. */
   hasFormCoach: boolean
+  /** Set for exercises loaded live from ExerciseDB; their ids start with 'edb-'. */
+  source?: 'exercisedb'
+  gifUrl?: string
 }
 
 export type Weekday = 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat' | 'Sun'

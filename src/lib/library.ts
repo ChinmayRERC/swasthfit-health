@@ -604,7 +604,30 @@ export const YOGA: Exercise[] = build('yoga', [
 ])
 
 export const LIBRARY: Exercise[] = [...WORKOUTS, ...YOGA]
-export const findExercise = (id: string) => LIBRARY.find((e) => e.id === id)
+
+// ---- Exercises loaded live from ExerciseDB (exercisedb.ts), kept in memory only ----
+const remote = new Map<string, Exercise>()
+const listeners = new Set<() => void>()
+let version = 0
+export const remoteId = (id: string) => `edb-${id}`
+const isRemote = (id: string) => id.startsWith('edb-')
+export const needsLoading = (id: string) => isRemote(id) && !remote.has(id)
+export const remoteVersion = () => version
+export const subscribeRemote = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn) } }
+export function addRemote(items: Exercise[]) {
+  for (const e of items) remote.set(e.id, e)
+  version++
+  listeners.forEach((fn) => fn())
+}
+/** Stands in until the details load (or while offline), so a saved routine can still be run. */
+const placeholder = (id: string): Exercise => ({
+  id, name: 'Library exercise', kind: 'exercise', category: 'other', source: 'exercisedb', primary: [], secondary: [], difficulty: 'beginner',
+  equipment: [], steps: [], tips: [], mistakes: [], safety: ['Move with control and breathe out on the effort.'], benefits: [],
+  rx: reps(3, 10), met: 3.5, metCode: '≈02054', hasFormCoach: false,
+})
+
+export const findExercise = (id: string): Exercise | undefined =>
+  LIBRARY.find((e) => e.id === id) ?? remote.get(id) ?? (isRemote(id) ? placeholder(id) : undefined)
 
 /** Default workout item for an exercise, from its prescription. */
 export const itemFor = (e: Exercise): WorkoutItem => ({ exerciseId: e.id, sets: e.rx.sets, reps: e.rx.reps, holdSec: e.rx.holdSec, restSec: e.rx.restSec })

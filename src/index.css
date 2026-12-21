@@ -152,6 +152,21 @@ label > input:not([type='checkbox']):not([type='radio']):not([type='file']), lab
 label:has(> input[type='checkbox']), label:has(> input[type='radio']) { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
 .exercise-card { white-space: normal; display: flex; align-items: center; gap: 14px; padding: 14px; text-align: left; min-height: 0; height: auto; border-radius: 18px; border: 1px solid var(--line); background: #fff; font-weight: 400; justify-content: flex-start; }
 
+/* Exercise library (ExerciseDB GIFs) */
+.exercise-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.exercise-tile { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; padding: 0; height: auto; text-align: left; white-space: normal; border-radius: 20px; border-color: var(--line); overflow: hidden; font-weight: 400; }
+.exercise-tile-body { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 14px; overflow-wrap: anywhere; }
+.exercise-tile-body b { font-size: 16px; }
+.exercise-media { position: relative; display: grid; place-items: center; height: 200px; background: #fff; color: var(--green); border-bottom: 1px solid var(--line); overflow: hidden; }
+.exercise-media img { position: absolute; inset: 0; width: 100%; height: 100%; padding: 10px; background-clip: content-box; object-fit: contain; color: transparent; }
+.exercise-figure { margin: 0 0 12px; max-width: 300px; }
+.exercise-figure .exercise-media { height: 240px; border: 1px solid var(--line); border-radius: 20px; }
+@media (max-width: 600px) {
+  .exercise-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .exercise-grid .exercise-media { height: 160px; }
+  .exercise-figure { max-width: none; }
+}
+
 /* Hands-free voice coach (VoiceCoach.tsx) */
 .voice-fab { position: fixed; right: 20px; bottom: 20px; z-index: 40; display: flex; align-items: center; gap: 8px; border-radius: 28px; min-height: 52px; padding: 0 20px; font-weight: 700; box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); }
 .voice-panel { position: fixed; right: 20px; bottom: 20px; z-index: 40; width: min(360px, calc(100vw - 40px)); display: grid; gap: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.18); }

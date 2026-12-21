@@ -40,6 +40,7 @@ export function PrivacyPolicy() {
       <p>These features need you to be signed in. We use Google's free Gemini API tier, under which <b>Google may use what is sent to improve its products</b>. Do not share anything you would not want Google to see. Google's terms apply: <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer">Gemini API terms</a> and <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Google privacy policy</a>. Food photos sent to NVIDIA fall under NVIDIA's API trial terms and <a href="https://www.nvidia.com/en-us/about-nvidia/privacy-policy/" target="_blank" rel="noreferrer">NVIDIA privacy policy</a>.</p>
 
       <h2>5. Hosting</h2>
+      <p>The exercise library and its animations load directly from <b>ExerciseDB (AscendAPI)</b>, so its servers see your IP address, your exercise searches and which exercises you open. Your name, profile and logs are not sent.</p>
       <p>The app is served by <b>Vercel</b>; the database and sign-in are run by <b>Supabase</b>. All connections use HTTPS. API keys for the AI services are kept on the server, never in the app.</p>
 
       <h2>6. Your choices and rights</h2>

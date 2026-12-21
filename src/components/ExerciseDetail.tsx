@@ -1,9 +1,11 @@
 // Exercise detail (synopsis 5.2): steps, form cues, mistakes, safety notes, benefits, muscles, prescription, MET.
 import { useState } from 'react'
 import type { WorkoutItem } from '../types'
-import { findExercise, GENERAL_SAFETY, itemFor, MUSCLES } from '../lib/library'
+import { findExercise, GENERAL_SAFETY, itemFor, MUSCLES, needsLoading } from '../lib/library'
+import { useRemote } from '../lib/useRemote'
 import { get, newId, upsert, useStore } from '../lib/store'
 import { kcal } from '../lib/workout'
+import ExerciseGif from './ExerciseGif'
 import { card, chip, muted, row } from './ui'
 
 const muscleName = (id: string) => MUSCLES.find((m) => m.id === id)?.label ?? id
@@ -16,6 +18,7 @@ interface Props {
 }
 
 export default function ExerciseDetail({ id, onBack, onStart, onCoach }: Props) {
+  useRemote([id])
   const e = findExercise(id)
   const weightKg = useStore('profile')?.weightKg ?? 65
   const workouts = useStore('workouts')
@@ -53,10 +56,18 @@ export default function ExerciseDetail({ id, onBack, onStart, onCoach }: Props) 
       <h2 style={{ marginBottom: 4 }}>{e.name}</h2>
       <div style={{ ...row, marginBottom: 8 }}>
         <span style={chip}>{e.category}</span>
-        <span style={chip}>{e.difficulty}</span>
-        <span style={chip}>{e.equipment.join(', ')}</span>
+        {!e.source && <span style={chip}>{e.difficulty}</span>}
+        {e.equipment.length > 0 && <span style={chip}>{e.source && e.equipment[0] === 'none' ? 'no equipment' : e.equipment.join(', ')}</span>}
         {e.hasFormCoach && <span style={chip}>AI coach</span>}
       </div>
+
+      {needsLoading(id) && <p style={muted} role="status">Loading details. They need an internet connection.</p>}
+      {e.source && !needsLoading(id) && (
+        <figure className="exercise-figure">
+          <ExerciseGif url={e.gifUrl} name={e.name} />
+          <figcaption style={{ ...muted, fontSize: 12 }}>Animation: ExerciseDB</figcaption>
+        </figure>
+      )}
 
       <div style={{ ...card, marginBottom: 12 }}>
         <div><b>Suggested:</b> {rxText}</div>
