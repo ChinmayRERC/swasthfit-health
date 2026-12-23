@@ -3,7 +3,6 @@
 // control tools drive the live workout player and Vision Coach; read_screen / tap / type_text / scroll reach
 // anything else on screen (screen.ts). Risky changes need `confirmed: true`, set only after the user says yes.
 import type { FunctionCall, FunctionDeclaration } from '@google/genai'
-import { EXERCISES } from './exercises'
 import { searchExercises } from './exercisedb'
 import { findExercise, LIBRARY, PROGRAMS } from './library'
 import { targetsFor } from './profile'
@@ -188,8 +187,8 @@ export const TOOLS: FunctionDeclaration[] = [
   // vision coach
   {
     name: 'start_form_check',
-    description: 'Open the camera form checker for an exercise or yoga pose and start the camera, so you can watch and coach live. Tell the user to stand side-on, 2–3 m away.',
-    parameters: { type: 'OBJECT', required: ['exercise'], properties: { exercise: { type: S, enum: EXERCISES.map((e) => e.id) } } },
+    description: 'Open the camera coach for any exercise or yoga pose (any id from find_in_library) and start the camera. It counts reps or times holds and gives form cues; you can watch and coach live. Tell the user to prop the phone 2–3 m away with the whole body in view.',
+    parameters: { type: 'OBJECT', required: ['exercise'], properties: { exercise: { type: S, description: 'Exercise id, e.g. squat, vrikshasana or edb-…' } } },
   },
   {
     name: 'form_check_control',
@@ -477,9 +476,9 @@ export function runTool(call: Pick<FunctionCall, 'name' | 'args'>): Record<strin
       return { ok: true, id, exercises: items.length, skipped: ids.length - items.length, say: 'Saved in Routines. Offer to start it.' }
     }
     case 'start_form_check': {
-      const ex = EXERCISES.find((e) => e.id === a.exercise)
-      if (!ex) return { ok: false, error: 'no form rules for that exercise' }
-      go(`/vision-coach?exercise=${ex.id}&autostart=1`)
+      const ex = findExercise(String(a.exercise ?? ''))
+      if (!ex) return { ok: false, error: 'unknown exercise id; use find_in_library' }
+      go(`/vision-coach?exercise=${encodeURIComponent(ex.id)}&autostart=1`)
       return { ok: true, exercise: ex.name, say: 'Camera is starting; you will see the user once they allow it.' }
     }
     case 'form_check_control': {

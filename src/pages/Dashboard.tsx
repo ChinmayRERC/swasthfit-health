@@ -149,9 +149,10 @@ export default function Dashboard() {
               <p className="muted" style={{ margin: 0, fontSize: 13 }}>{planned.length ? `${planned.reduce((a, w) => a + w.items.length, 0)} exercises` : `Plan your week or pick an exercise`}</p>
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <Link className="btn-primary" style={{ flex: 1 }} to="/routines"><Icon name="play" size={18} />{planned.length ? 'Start' : 'Plan week'}</Link>
-            <Link className="btn-soft" style={{ flex: 1 }} to="/vision-coach"><Icon name="scan" size={18} />Coach me</Link>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <Link className="btn-primary" style={{ flex: '1 1 120px' }} to={planned[0] ? `/routines?start=workout:${planned[0].id}` : '/routines'}><Icon name="play" size={18} />{planned.length ? 'Start' : 'Plan week'}</Link>
+            <Link className="btn-soft" style={{ flex: '1 1 120px' }} to={planned[0] ? `/routines?start=workout:${planned[0].id}&camera=1` : '/vision-coach'}><Icon name="scan" size={18} />Coach me</Link>
+            <Link className="btn-soft" style={{ flex: '1 1 120px' }} to="/routines?log=1"><Icon name="check" size={18} />Log a workout</Link>
           </div>
           {tips.length > 0 && (
             <div className="tip" style={{ display: 'flex', gap: 12 }}>

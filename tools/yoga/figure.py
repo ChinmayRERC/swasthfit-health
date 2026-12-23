@@ -68,15 +68,16 @@ def solve(P):
         arm, leg = P['arm_' + k], P['leg_' + k]
         reach = norm(arm['at'] - N if 'at' in arm else arm['to'])
         lift = max(0, reach @ Uc)                       # shoulders rise a little when the arms go up
-        S = N + J['Rc'] * s * (.178 - .03 * lift) + Uc * (-.02 + .045 * lift)
+        S = N + J['Rc'] * s * ((.162 if FEMALE else .178) - .03 * lift) + Uc * (-.02 + .045 * lift)
         E, Wr, ap = above_floor(S, arm['at'] if 'at' in arm else S + arm['to'], UPPER, FORE, arm['pole'], .038)
         J['S' + k], J['E' + k], J['w' + k], J['ap' + k] = S, E, Wr, ap
         J['hd' + k] = norm(arm['hand']) if arm.get('hand') is not None else norm(Wr - E)
         J['hn' + k] = arm.get('palm')
-        Hj = H + J['Rp'] * s * .088 - Up * .015
+        Hj = H + J['Rp'] * s * (.095 if FEMALE else .088) - Up * .015
         K, A, kp = above_floor(Hj, leg['at'] if 'at' in leg else Hj + leg['to'], THIGH, SHANK, leg['pole'], .052)
         J['h' + k], J['K' + k], J['A' + k], J['kp' + k] = Hj, K, A, kp
         J['toe' + k] = norm(leg['toe'])
+    J['props'] = tuple(P.get('props', ()))
     return J
 
 
@@ -91,7 +92,10 @@ class Body:
         self.ell((a + b) / 2, [s, u, o], [w, np.linalg.norm(b - a) / 2 * over, d], tag, k, mat)
 
 
-SKIN, SHORTS, HAIR = 0, 1, 2
+SKIN, SHORTS, HAIR, PROP, BAND = 0, 1, 2, 3, 4
+CULL = True
+STEPS = 70       # sphere-tracing steps per ray
+FEMALE = False   # body-map variant: narrower shoulders, wider hips, longer hair
 
 
 def build(J, breath=0.0):
@@ -102,9 +106,9 @@ def build(J, breath=0.0):
     Fm = perp(Fm, Um); Rm = np.cross(Fm, Um)
     b = breath
     pel, che, mid = [Rp, Up, Fp], [Rc, Uc, Fc], [Rm, Um, Fm]
-    B.ell(H + Up * .045, pel, [.150, .115, .100], '', .03, SHORTS)
-    B.ell(W + Um * .01, mid, [.130, .170, .092 + .010 * b], '', .035)
-    B.ell(C + Uc * .055, che, [.154 + .004 * b, .175, .108 + .012 * b], '', .03)
+    B.ell(H + Up * .045, pel, [.166 if FEMALE else .150, .115, .106 if FEMALE else .100], '', .03, SHORTS)
+    B.ell(W + Um * .01, mid, [.114 if FEMALE else .130, .170, .092 + .010 * b], '', .035)
+    B.ell(C + Uc * .055, che, [(.140 if FEMALE else .154) + .004 * b, .175, .108 + .012 * b], '', .03)
     B.cap(C + Uc * .16 - Rc * .11, C + Uc * .16 + Rc * .11, .055, .055, '', .03)
     B.cap(N - Uc * .02 - Fc * .01, J['nb'] + J['Uh'] * .05, .056, .050, 'neck', .02)
     # head
@@ -116,6 +120,9 @@ def build(J, breath=0.0):
     B.ell(h - Uh * .100 + Fh * .062, hd, [.022, .014, .018], '', .015)
     B.ell(h + Uh * .024 + Fh * .078, hd, [.045, .010, .012], '', .012)
     B.ell(h + Uh * .038 - Fh * .020, hd, [.082, .094, .092], '', .004, HAIR)
+    if FEMALE:
+        B.ell(h - Uh * .020 - Fh * .050, hd, [.080, .110, .060], '', .006, HAIR)
+        B.cap(h - Uh * .060 - Fh * .085, h - Uh * .200 - Fh * .095, .040, .026, '', .012, HAIR)
     # torso muscles
     for s in (1, -1):
         for t, up_, w in ((.08, .046, .036), (.40, .042, .038), (.72, .042, .040)):
@@ -124,6 +131,7 @@ def build(J, breath=0.0):
         B.ell(W + Rm * s * .094 + Fm * .015, mid, [.036, .115, .066], 'obliques', .012)
         B.ell(W - Fm * .066 + Rm * s * .036 + Um * .01, mid, [.031, .150, .030], 'lower-back', .010)
         B.ell(C + Uc * .100 + Rc * s * .074 + Fc * (.070 + .010 * b), che, [.090, .066, .037], 'chest', .022)
+        if FEMALE: B.ell(C + Uc * .060 + Rc * s * .072 + Fc * (.098 + .010 * b), che, [.060, .056, .046], 'chest', .02)
         B.ell(C + Uc * .035 + Rc * s * .098 - Fc * .048, che, [.058, .135, .050], 'upper-back', .010)
         B.ell(C + Uc * .125 + Rc * s * .055 - Fc * .076, che, [.060, .075, .034], 'upper-back', .010)
         B.cap(N + Uc * .035 - Fc * .015 + Rc * s * .03, N + Rc * s * .125 - Uc * .002, .036, .032, 'traps', .015)
@@ -149,6 +157,10 @@ def build(J, breath=0.0):
             B.cap(Wr + hdir * .085 + hs * o * .9, Wr + hdir * (.092 + ln) + hs * o * 1.05, .0095, .0075, '', .004)
         inner = hs if hs @ perp(np.cross(ua, UP) if abs(ua @ UP) < .9 else Fc, hdir) > 0 else -hs
         B.cap(Wr + hdir * .030 + inner * .028, Wr + hdir * .085 + inner * .055, .012, .009, '', .008)
+        if 'dumbbells' in J['props']:                    # a dumbbell in each fist, bar across the palm
+            bar = Wr + hdir * .062 + pn * .012
+            B.cap(bar - hs * .075, bar + hs * .075, .015, .015, '', .004, PROP)
+            for e in (1, -1): B.cap(bar + hs * e * .080, bar + hs * e * .115, .046, .046, '', .004, PROP)
 
         Hj, K, A, kp = J['h' + k], J['K' + k], J['A' + k], J['kp' + k]
         ut, us = norm(K - Hj), norm(A - K)
@@ -177,6 +189,12 @@ def build(J, breath=0.0):
         B.cap(A - fu * .030 - t * .038, A - fu * .034 - t * .030, .033, .033, '', .02)
         B.cap(A - fu * .005 + t * .010, A - fu * .042 + t * .125, .034, .024, '', .02)
         B.ell(A - fu * .044 + t * .125, [fs, t, fu], [.043, .066, .020], '', .015)
+    if 'goblet' in J['props']:                           # one dumbbell held upright in both hands
+        m = (J['wr'] + J['hdr'] * .06 + J['wl'] + J['hdl'] * .06) / 2; ax = norm(J['hdr'] + J['hdl'] + UP * .01)
+        B.cap(m - ax * .08, m + ax * .08, .016, .016, '', .004, PROP)
+        for e in (1, -1): B.cap(m + ax * e * .085, m + ax * e * .12, .052, .052, '', .004, PROP)
+    if 'band' in J['props']:                             # resistance band between the hands
+        B.cap(J['wr'] + J['hdr'] * .06, J['wl'] + J['hdl'] * .06, .010, .010, '', .002, BAND)
     return B
 
 
@@ -234,6 +252,7 @@ class Field:
 
 GREY, RED, DARK, HAIRC = v(.88, .88, .89), v(.84, .24, .17), v(.27, .28, .30), v(.20, .20, .21)
 MAT = v(.84, .93, .86)
+BANDC, WOOD = v(.20, .55, .35), v(.78, .66, .52)
 
 
 def camera(az, el):
@@ -250,11 +269,11 @@ def shade(img, idx, org, B, hot, warm, right, up, back, zmax, zmin):
         c, h = (lo + hi) / 2, (hi - lo) / 2
         cx, cy, hx, hy = c @ right, c @ up, h @ abs(right), h @ abs(up)
         return cx + hx > x0 and cx - hx < x1 and cy + hy > y0 and cy - hy < y1
-    F = Field(B, hot, warm, near)
+    F = Field(B, hot, warm, near if CULL else None)
     if not F.n: F = Field(B, hot, warm)
     pos = org[idx] + back * zmax; t = np.zeros(len(idx)); live = np.arange(len(idx)); hit = np.zeros(len(idx), bool)
     edge = np.full(len(idx), 9.)
-    for _ in range(70):
+    for _ in range(STEPS):
         d = F.d(pos[live] - back * t[live, None])
         edge[live] = np.minimum(edge[live], d)
         done = d < .0008; hit[live[done]] = True
@@ -270,7 +289,8 @@ def shade(img, idx, org, B, hot, warm, right, up, back, zmax, zmin):
     w = np.exp(-(D - D.min(1)[:, None]) / .0035); w /= w.sum(1)[:, None]
     red = np.clip((w @ F.red), 0, 1)
     M = F.mat
-    shorts, hair = w @ (M == SHORTS).astype(float), w @ (M == HAIR).astype(float)
+    shorts, hair = w @ np.isin(M, (SHORTS, PROP)).astype(float), w @ (M == HAIR).astype(float)
+    band = w @ (M == BAND).astype(float)
     # fine dark lines where two muscles meet
     Dm = np.sort(np.where(F.mus, D, 9), 1)
     groove = np.exp(-(Dm[:, 1] - Dm[:, 0]) / .0022) * np.exp(-np.maximum(Dm[:, 0], 0) / .01)
@@ -285,18 +305,19 @@ def shade(img, idx, org, B, hot, warm, right, up, back, zmax, zmin):
     base = lerp(base, DARK, np.clip(shorts, 0, 1)[:, None] * .92)
     base = lerp(base, HAIRC, np.clip(hair * 1.2, 0, 1)[:, None])
     base = lerp(base, RED, (red ** .8)[:, None] * .92)
+    base = lerp(base, BANDC, np.clip(band, 0, 1)[:, None])
     col = base * light[:, None]
     col += (.16 * np.clip(nrm @ norm(L + back), 0, 1) ** 24)[:, None]
     col *= (1 - .72 * (1 - facing) ** 2.6)[:, None]           # pencil-like outline
     img[idx[hi_]] = np.clip(col, 0, 1)
 
 
-def render(B, hot, warm, cam, center, half, px, mat=None, floor=True, wall=None):
+def render(B, hot, warm, cam, center, half, px, mat=None, floor=True, wall=None, bg=(1, 1, 1), boxes=()):
     """RGB image (px x px). center/half: view window in camera units."""
     F = Field(B, hot, warm); right, up, back = cam
     g = (np.arange(px) + .5) / px * 2 - 1
     X, Y = np.meshgrid(g * half + center[0], -g * half + center[1]); X, Y = X.ravel(), Y.ravel()
-    img = np.ones((px * px, 3))
+    img = np.ones((px * px, 3)) * np.array(bg, float)
     org = X[:, None] * right + Y[:, None] * up
     # floor: yoga mat with a soft contact shadow
     if floor and back[1] > .02:
@@ -318,6 +339,14 @@ def render(B, hot, warm, cam, center, half, px, mat=None, floor=True, wall=None)
         t = (wall - org[:, 0]) / back[0]; wp = org + t[:, None] * back
         on = (wp[:, 1] > 0) & (wp[:, 1] < 1.12) & (wp[:, 2] > mat[2]) & (wp[:, 2] < mat[3])
         img[on] = v(.90, .91, .89); img[on & ((wp[:, 1] > 1.10) | (wp[:, 2] < mat[2] + .02) | (wp[:, 2] > mat[3] - .02))] = v(.83, .85, .82)
+    for x0, x1, y0, y1, z0, z1 in boxes:                 # furniture (chair, step, door frame), drawn behind the figure
+        lo, hi = v(x0, y0, z0), v(x1, y1, z1); b = np.where(np.abs(back) < 1e-9, 1e-9, back)
+        t1, t2 = (lo - org) / b, (hi - org) / b; tn, tf = np.minimum(t1, t2), np.maximum(t1, t2)
+        enter, leave = tn.max(1), tf.min(1); on = leave >= enter
+        if not on.any(): continue
+        face = np.argmax(tn, 1)[on]; n = np.zeros((on.sum(), 3)); n[np.arange(len(face)), face] = -np.sign(b[face])
+        L = norm(v(-.45, .75, .65)); shade_ = .62 + .38 * np.clip(n @ L, 0, 1)
+        img[on] = WOOD * shade_[:, None]
     # figure: only trace pixels near the body
     n = -(-px // 8); cell = 2 * half * 8 / px
     gi = (np.arange(n) + .5) * 8 / px * 2 - 1

@@ -76,3 +76,10 @@ export async function loadExercise(id: string) {
   const { data } = (await call(`${API}/${encodeURIComponent(id.replace(/^edb-/, ''))}`)) as { data: ApiExercise }
   addRemote([toExercise(data)])
 }
+
+/** ExerciseDB groups exercises by body part, not muscle. */
+export const MUSCLE_PART: Record<Muscle, string> = {
+  neck: 'neck', traps: 'back', shoulders: 'shoulders', chest: 'chest', biceps: 'upper arms', triceps: 'upper arms', forearms: 'lower arms',
+  'upper-back': 'back', 'lower-back': 'back', abs: 'waist', obliques: 'waist', 'hip-flexors': 'waist', glutes: 'upper legs',
+  abductors: 'upper legs', adductors: 'upper legs', quadriceps: 'upper legs', hamstrings: 'upper legs', calves: 'lower legs',
+}
