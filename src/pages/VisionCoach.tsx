@@ -7,11 +7,11 @@ import CoachView from '../components/CoachView'
 import ExerciseGif from '../components/ExerciseGif'
 import ExercisePicker, { Tile } from '../components/ExercisePicker'
 import Icon from '../components/Icon'
-import MuscleMap from '../components/MuscleMap'
+import MuscleMap, { muscleLabel } from '../components/MuscleMap'
 import { checkForm } from '../lib/ai'
 import { setFormControls } from '../lib/agentTools'
 import { findRule } from '../lib/exercises'
-import { findExercise, itemFor, MUSCLES } from '../lib/library'
+import { findExercise, itemFor } from '../lib/library'
 import { get, newId, today, upsert, useStore } from '../lib/store'
 import { useSession } from '../lib/supabase'
 import { say, setupTip, useCameraCoach, type SetResult } from '../lib/useCameraCoach'
@@ -26,6 +26,8 @@ export default function VisionCoach({ exerciseId: initial }: { exerciseId?: stri
   const [params] = useSearchParams()
   const [id, setId] = useState(() => initial ?? params.get('exercise') ?? '')
   const [picking, setPicking] = useState(false)
+  // Muscles the user tapped on the map: they pick the exercises and tell the AI coach what to focus on.
+  const [focus, setFocus] = useState<Muscle[]>(() => (params.get('focus')?.split(',').filter(Boolean) ?? []) as Muscle[])
   useEffect(() => { const p = params.get('exercise'); if (p) setId(p) }, [params]) // the voice coach links here
   useRemote(id ? [id] : [])
   const coach = useCameraCoach(id, {
@@ -39,21 +41,17 @@ export default function VisionCoach({ exerciseId: initial }: { exerciseId?: stri
   if (!id || picking)
     return (
       <section style={{ maxWidth: 1000, margin: '0 auto', padding: '24px 16px' }}>
-        <Picker onPick={(e) => { setId(e.id); setPicking(false) }} onCancel={id ? () => setPicking(false) : undefined} />
+        <Picker focus={focus} setFocus={setFocus} onPick={(e) => { setId(e.id); setPicking(false) }} onCancel={id ? () => setPicking(false) : undefined} />
       </section>
     )
-  return <Session key={id} id={id} coach={coach} onChange={() => { coach.stop(); setPicking(true) }} autostart={!!params.get('autostart')} />
+  return <Session key={id} id={id} focus={focus} coach={coach} onChange={() => { coach.stop(); setPicking(true) }} autostart={!!params.get('autostart')} />
 }
 
 /** Step 1: choose by picture. Today's plan and recent exercises come first, so most people just tap. */
-function Picker({ onPick, onCancel }: { onPick: (e: Exercise) => void; onCancel?: () => void }) {
+function Picker({ onPick, onCancel, focus, setFocus }: { onPick: (e: Exercise) => void; onCancel?: () => void; focus: Muscle[]; setFocus: (m: Muscle[]) => void }) {
   const workouts = useStore('workouts')
   const sessions = useStore('sessions')
   const planned = workouts.filter((w) => w.days?.includes(todayWeekday()) && w.items.length)
-  const [muscle, setMuscleState] = useState<Muscle>()
-  const listRef = useRef<HTMLDivElement>(null)
-  // Picking a muscle shows its exercises right below the map.
-  const setMuscle = (m?: Muscle) => { setMuscleState(m); if (m) requestAnimationFrame(() => listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })) }
   const recent = useMemo(() => [...new Set(sessions.slice().reverse().flatMap((s) => s.sets.map((x) => x.exerciseId)))].slice(0, 6), [sessions])
   const todayIds = [...new Set(planned.flatMap((w) => w.items.map((i) => i.exerciseId)))].slice(0, 8)
   useRemote([...recent, ...todayIds])
@@ -77,20 +75,22 @@ function Picker({ onPick, onCancel }: { onPick: (e: Exercise) => void; onCancel?
         </>
       )}
       {recent.length > 0 && <><div className="section-title"><h3>Do again</h3></div>{tiles(recent)}</>}
-      <div className="section-title"><h3>Or tap the muscle you want to work</h3></div>
-      <div className="coach-muscle-map"><MuscleMap selected={muscle} onPick={setMuscle} /></div>
-      <div className="section-title" ref={listRef}>
-        <h3>{muscle ? `For your ${MUSCLES.find((m) => m.id === muscle)?.label.toLowerCase()}` : planned.length || recent.length ? 'Or pick anything' : 'Good ones to start with'}</h3>
-        {muscle && <button type="button" className="btn-link" onClick={() => setMuscle(undefined)}>Show all</button>}
+      <div className="section-title"><h3>Or tap the muscles you want to work</h3></div>
+      <p style={{ ...muted, marginTop: -6 }}>Pick one or more. The list below shows exercises for them, and the AI coach will focus on them.</p>
+      <div className="coach-muscle-map"><MuscleMap multi selected={focus} onPick={setFocus} /></div>
+      <div className="section-title">
+        <h3>{focus.length ? `For your ${focus.map((m) => muscleLabel(m).toLowerCase()).join(', ')}` : planned.length || recent.length ? 'Or pick anything' : 'Good ones to start with'}</h3>
+        {focus.length > 0 && <button type="button" className="btn-link" onClick={() => setFocus([])}>Show all</button>}
       </div>
-      <ExercisePicker onPick={onPick} muscle={muscle} />
+      <ExercisePicker onPick={onPick} muscles={focus} />
     </>
   )
 }
 
 /** Step 2: one button starts the camera; sets, rests and saving happen by themselves. */
-function Session({ id, coach, onChange, autostart }: { id: string; coach: ReturnType<typeof useCameraCoach>; onChange: () => void; autostart: boolean }) {
+function Session({ id, coach, onChange, autostart, focus }: { id: string; coach: ReturnType<typeof useCameraCoach>; onChange: () => void; autostart: boolean; focus: Muscle[] }) {
   const e = findExercise(id)!
+  const focusText = focus.map(muscleLabel).join(', ')
   const rx = itemFor(e)
   const perSide = !!e.rx.perSide
   const goal = { reps: rx.reps, holdSec: rx.holdSec && rx.holdSec * (perSide ? 2 : 1) }
@@ -175,7 +175,7 @@ function Session({ id, coach, onChange, autostart }: { id: string; coach: Return
   useEffect(() => {
     if (!running || !voiceOn || !coach.videoRef.current) return
     attachCamera(coach.videoRef.current)
-    noteToCoach(`Camera coach started: ${e.name}. Goal ${rx.sets} sets of ${rx.reps ? `${rx.reps} reps` : `${rx.holdSec} s`}. You can now see the user. Give one short tip to get set up.`, true)
+    noteToCoach(`Camera coach started: ${e.name}. Goal ${rx.sets} sets of ${rx.reps ? `${rx.reps} reps` : `${rx.holdSec} s`}.${focusText ? ` The user wants to work: ${focusText}; tune your tips to those muscles.` : ''} You can now see the user. Give one short tip to get set up.`, true)
     return () => detachCamera()
   }, [running, voiceOn, id])
   const endRef = useRef(endNow)
@@ -201,7 +201,7 @@ function Session({ id, coach, onChange, autostart }: { id: string; coach: Return
     frame.height = Math.round((480 * video.videoHeight) / video.videoWidth)
     frame.getContext('2d')!.drawImage(video, 0, 0, frame.width, frame.height)
     setAiBusy(true)
-    try { setAiCue({ text: await checkForm(frame.toDataURL('image/jpeg', 0.7), e.name), until: Date.now() + AI_CUE_SHOW_MS }) }
+    try { setAiCue({ text: await checkForm(frame.toDataURL('image/jpeg', 0.7), focusText ? `${e.name}, focus ${focusText}`.slice(0, 60) : e.name), until: Date.now() + AI_CUE_SHOW_MS }) }
     catch (err) { coach.setError(err instanceof Error ? err.message : String(err)) }
     finally { setAiBusy(false) }
   }
@@ -215,7 +215,7 @@ function Session({ id, coach, onChange, autostart }: { id: string; coach: Return
   return (
     <section style={{ maxWidth: 1100, margin: '0 auto', padding: '24px 16px' }}>
       <header className="page-header">
-        <div><p className="eyebrow">Camera coach</p><h1>{e.name}</h1></div>
+        <div><p className="eyebrow">Camera coach</p><h1>{e.name}</h1>{focusText && <p style={{ ...muted, margin: '4px 0 0' }}>Focus: {focusText}</p>}</div>
         <button type="button" onClick={onChange} disabled={phase === 'rest'}>Change exercise</button>
       </header>
 

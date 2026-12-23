@@ -42,8 +42,10 @@ const CHART_KEY = {
 export default function AnatomyFigure({ gender, view, selected, onSelect, label }: {
   gender: Gender
   view: View
-  selected?: Muscle
-  onSelect?: (muscle: Muscle | undefined) => void
+  /** One muscle, or several when more than one can be picked. */
+  selected?: Muscle | Muscle[]
+  /** Called with the muscle that was tapped (the caller decides whether it turns on or off). */
+  onSelect?: (muscle: Muscle) => void
   label: (m: Muscle) => string
 }) {
   const chart = ANATOMY[CHART_KEY[gender][view]]
@@ -65,7 +67,7 @@ export default function AnatomyFigure({ gender, view, selected, onSelect, label 
         {structural.map((d, i) => <path key={`s${i}`} d={d} />)}
       </g>
       {[...regions.entries()].map(([m, paths]) => {
-        const active = selected === m
+        const active = Array.isArray(selected) ? selected.includes(m) : selected === m
         return (
           <g
             key={m}
@@ -74,9 +76,9 @@ export default function AnatomyFigure({ gender, view, selected, onSelect, label 
             tabIndex={interactive ? 0 : undefined}
             aria-pressed={interactive ? active : undefined}
             aria-label={interactive ? `${active ? 'Clear' : 'Select'} ${label(m)}` : undefined}
-            onClick={() => onSelect?.(active ? undefined : m)}
+            onClick={() => onSelect?.(m)}
             onKeyDown={(e) => {
-              if (interactive && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onSelect?.(active ? undefined : m) }
+              if (interactive && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onSelect?.(m) }
             }}
           >
             <title>{label(m)}</title>

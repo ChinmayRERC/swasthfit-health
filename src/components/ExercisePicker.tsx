@@ -24,8 +24,8 @@ interface Props {
   picked?: string[]
   /** How many tiles to show before "Show more" (local lists). */
   limit?: number
-  /** Only exercises for this muscle (from the muscle map). */
-  muscle?: Muscle
+  /** Only exercises for these muscles (from the muscle map); those that work more of them come first. */
+  muscles?: Muscle[]
 }
 
 export function Tile({ e, onClick, picked, small }: { e: Exercise; onClick: () => void; picked?: boolean; small?: boolean }) {
@@ -41,7 +41,9 @@ export function Tile({ e, onClick, picked, small }: { e: Exercise; onClick: () =
   )
 }
 
-export default function ExercisePicker({ onPick, picked = [], limit = 24, muscle }: Props) {
+export default function ExercisePicker({ onPick, picked = [], limit = 24, muscles = [] }: Props) {
+  const mkey = muscles.join(',')
+  const parts = [...new Set(muscles.map((m) => MUSCLE_PART[m]))].join(',')
   const [src, setSrc] = useState<Source>('all')
   const [q, setQ] = useState('')
   const [shown, setShown] = useState(limit)
@@ -51,9 +53,9 @@ export default function ExercisePicker({ onPick, picked = [], limit = 24, muscle
 
   const local = useMemo(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
-    const pool = muscle
-      ? LIBRARY.filter((e) => (src === 'all' || src === e.kind) && e.primary.includes(muscle))
-        .concat(LIBRARY.filter((e) => (src === 'all' || src === e.kind) && !e.primary.includes(muscle) && e.secondary.includes(muscle)))
+    const score = (e: Exercise) => muscles.reduce((n, m) => n + (e.primary.includes(m) ? 2 : e.secondary.includes(m) ? 1 : 0), 0)
+    const pool = muscles.length
+      ? LIBRARY.filter((e) => (src === 'all' || src === e.kind) && score(e) > 0).sort((a, b) => score(b) - score(a))
       : src === 'all' && !words.length
         ? POPULAR.map((id) => LIBRARY.find((e) => e.id === id)!).filter(Boolean)
         : LIBRARY.filter((e) => src === 'all' || src === e.kind)
@@ -62,7 +64,7 @@ export default function ExercisePicker({ onPick, picked = [], limit = 24, muscle
       const text = `${e.name} ${e.category} ${e.primary.join(' ')} ${e.equipment.join(' ')}`.toLowerCase()
       return words.every((w) => text.includes(w))
     })
-  }, [src, q, muscle])
+  }, [src, q, mkey])
 
   // Full library: search online, waiting for a pause in typing (requests are limited).
   useEffect(() => {
@@ -71,18 +73,18 @@ export default function ExercisePicker({ onPick, picked = [], limit = 24, muscle
     const t = setTimeout(async () => {
       setBusy(true)
       setError('')
-      try { setPage(await searchExercises({ name: q.trim(), bodyPart: muscle ? MUSCLE_PART[muscle] : '' }, abort.signal)) } catch (e) {
+      try { setPage(await searchExercises({ name: q.trim(), bodyPart: parts }, abort.signal)) } catch (e) {
         if (!abort.signal.aborted) setError(e instanceof TypeError ? 'You seem to be offline. Popular, Basics and Yoga work without internet.' : e instanceof Error ? e.message : String(e))
       }
       if (!abort.signal.aborted) setBusy(false)
     }, 450)
     return () => { clearTimeout(t); abort.abort() }
-  }, [src, q, muscle])
+  }, [src, q, parts])
 
   async function more() {
     if (!page?.next) return
     setBusy(true)
-    try { const p = await searchExercises({ name: q.trim(), bodyPart: muscle ? MUSCLE_PART[muscle] : '', after: page.next }); setPage({ ...p, items: [...page.items, ...p.items] }) }
+    try { const p = await searchExercises({ name: q.trim(), bodyPart: parts, after: page.next }); setPage({ ...p, items: [...page.items, ...p.items] }) }
     catch (e) { setError(e instanceof Error ? e.message : String(e)) }
     setBusy(false)
   }
