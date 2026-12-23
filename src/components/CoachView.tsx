@@ -1,4 +1,5 @@
 // The camera picture with the live count, cues and setup help on top. Used by Vision Coach and the workout player.
+import type { PointerEvent } from 'react'
 import type { CameraCoach } from '../lib/useCameraCoach'
 import Icon from './Icon'
 
@@ -21,8 +22,19 @@ export default function CoachView({ coach, goal, banner, setupTip }: Props) {
   const count = hold ? `${live.holdSec}s` : String(live.reps)
   const of = hold ? goal?.holdSec && ` / ${goal.holdSec}s` : goal?.reps && ` / ${goal.reps}`
 
+  // Tap someone in the picture to coach them instead (when the coach picked the wrong person).
+  const tap = (ev: PointerEvent<HTMLDivElement>) => {
+    const v = coach.videoRef.current
+    if (!running || !v?.videoWidth || (ev.target as HTMLElement).closest('button')) return
+    const r = ev.currentTarget.getBoundingClientRect()
+    const k = Math.max(r.width / v.videoWidth, r.height / v.videoHeight) // object-fit: cover
+    const x = (ev.clientX - r.left - (r.width - v.videoWidth * k) / 2) / (v.videoWidth * k)
+    const y = (ev.clientY - r.top - (r.height - v.videoHeight * k) / 2) / (v.videoHeight * k)
+    coach.chooseAt(x, y)
+  }
+
   return (
-    <div className="coach-view">
+    <div className="coach-view" onPointerUp={tap}>
       <video ref={coach.videoRef} playsInline muted style={{ transform: mirror }} />
       <canvas ref={coach.canvasRef} style={{ transform: mirror }} />
 
@@ -38,6 +50,11 @@ export default function CoachView({ coach, goal, banner, setupTip }: Props) {
         <div className="coach-tools">
           {live.match !== undefined && <span style={pill}>Pose match <span style={{ color: 'var(--saffron)' }}>{live.match}%</span></span>}
           {live.tracking && <span style={pill}>Following your {live.tracking}</span>}
+          {live.others > 0 && (
+            <span style={pill} title="Tap a person in the picture to coach them instead">
+              {live.lost ? 'Tap yourself to be coached' : `Coaching you · ${live.others} other${live.others > 1 ? 's' : ''} ignored`}
+            </span>
+          )}
           <button type="button" style={pill} onClick={() => coach.setSpeak(!coach.speak)} aria-pressed={coach.speak} title="Say the count out loud">
             <Icon name="mic" size={14} /> {coach.speak ? 'Voice count on' : 'Voice count off'}
           </button>

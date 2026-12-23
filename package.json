@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --no-warnings src/lib/store.test.ts && node --experimental-strip-types --no-warnings src/lib/pose.test.ts && node --experimental-strip-types --no-warnings src/lib/library.test.ts && node --experimental-strip-types --no-warnings src/lib/progress.test.ts && node --experimental-strip-types --no-warnings src/lib/profile.test.ts && node --experimental-strip-types --no-warnings src/lib/autoCoach.test.ts",
+    "test": "node --experimental-strip-types --no-warnings src/lib/store.test.ts && node --experimental-strip-types --no-warnings src/lib/pose.test.ts && node --experimental-strip-types --no-warnings src/lib/library.test.ts && node --experimental-strip-types --no-warnings src/lib/progress.test.ts && node --experimental-strip-types --no-warnings src/lib/profile.test.ts && node --experimental-strip-types --no-warnings src/lib/autoCoach.test.ts && node --experimental-strip-types --no-warnings src/lib/personLock.test.ts",
     "android": "npm run build && cap sync android && cap open android"
   },
   "dependencies": {

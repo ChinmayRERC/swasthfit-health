@@ -9,11 +9,12 @@ import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?ur
 const MODEL =
   'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'
 
-export async function createLandmarker(): Promise<PoseLandmarker> {
+/** numPoses: how many people to find (the coach finds a few and follows one, see personLock.ts). */
+export async function createLandmarker(numPoses = 1): Promise<PoseLandmarker> {
   const make = (delegate: 'GPU' | 'CPU') =>
     PoseLandmarker.createFromOptions(
       { wasmLoaderPath, wasmBinaryPath },
-      { baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'VIDEO', numPoses: 1 },
+      { baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'VIDEO', numPoses },
     )
   try {
     return await make('GPU')

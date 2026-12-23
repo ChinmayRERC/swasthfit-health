@@ -7,6 +7,7 @@ import { AutoHold, AutoReps, motion, planFor, readAngles, type Plan } from './au
 import { findRule, type ExerciseRule } from './exercises'
 import { createLandmarker } from './landmarker'
 import { findExercise } from './library'
+import { describe, patches, PersonLock, type Pt, type Seen } from './personLock'
 import { makeBody, RepCounter, type Phase } from './pose'
 import { voiceActive } from './voice'
 
@@ -31,8 +32,12 @@ export interface Live {
   /** Which joint is being followed, e.g. "knees". */
   tracking?: string
   fps: number
+  /** Other people in view, ignored by the coach. */
+  others: number
+  /** The coached person stepped out (or is hidden behind someone). */
+  lost: boolean
 }
-export const EMPTY: Live = { mode: 'reps', reps: 0, partials: 0, holdSec: 0, phase: 'hold', cue: '', ready: false, fps: 0 }
+export const EMPTY: Live = { mode: 'reps', reps: 0, partials: 0, holdSec: 0, phase: 'hold', cue: '', ready: false, fps: 0, others: 0, lost: false }
 
 /** One set's result, for saving. */
 export interface SetResult { exerciseId: string; reps: number; holdSec?: number; formScore?: number; cues: string[] }
@@ -121,6 +126,29 @@ export function setupTip(exerciseId: string) {
   return `Prop your phone up about 2–3 m away and stand ${view === 'side' ? 'side-on to' : 'facing'} it, with your whole body in view.`
 }
 
+// ---- telling people apart ----
+const MAX_PEOPLE = 3
+const SW = 64, SH = 48
+function sampler() {
+  const c = document.createElement('canvas')
+  c.width = SW; c.height = SH
+  return c.getContext('2d', { willReadFrequently: true })
+}
+/** Mean colour (0–1) of small patches on the head, chest, belly and thighs, from a tiny copy of the frame. */
+function colours(ctx: CanvasRenderingContext2D | null, p: Pt[]): number[] {
+  if (!ctx) return []
+  const out: number[] = []
+  for (const q of patches(p)) {
+    const x = Math.round(q.x * SW), y = Math.round(q.y * SH)
+    if (x < 1 || y < 1 || x > SW - 2 || y > SH - 2) { out.push(-1, -1, -1); continue }
+    const d = ctx.getImageData(x - 1, y - 1, 3, 3).data
+    let r = 0, g = 0, b = 0
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2] }
+    out.push(r / 2295, g / 2295, b / 2295) // 9 pixels × 255
+  }
+  return out
+}
+
 // ---- speaking the count (the browser's own voice, works offline) ----
 let lastSpoken = 0
 export function say(text: string, urgent = false) {
@@ -150,6 +178,10 @@ interface Run {
   fps: number
   lastHoldSay: number
   paused: boolean
+  lock: PersonLock
+  /** Everyone found in the last frame, for tapping to choose. */
+  people: Seen[]
+  sampler: CanvasRenderingContext2D | null
 }
 
 export interface Options {
@@ -202,13 +234,13 @@ export function useCameraCoach(exerciseId: string, opts: Options = {}) {
     if (!(c.getContext('webgl2') || c.getContext('webgl'))) return setError(NO_WEBGL)
     setStatus('loading')
     try {
-      const [lm, stream] = await Promise.all([createLandmarker(), open(facing)])
+      const [lm, stream] = await Promise.all([createLandmarker(MAX_PEOPLE), open(facing)])
       const video = videoRef.current!
       video.srcObject = stream
       await video.play()
       navigator.mediaDevices.enumerateDevices?.().then((d) => setCameras(d.filter((x) => x.kind === 'videoinput').length)).catch(() => {})
       const now = performance.now()
-      run.current = { stream, lm, raf: 0, lastFrame: 0, counter: counterFor(exerciseId), shownCue: '', shownUntil: 0, frames: 0, fpsSince: now, fps: 0, lastHoldSay: 0, paused: false }
+      run.current = { stream, lm, raf: 0, lastFrame: 0, counter: counterFor(exerciseId), shownCue: '', shownUntil: 0, frames: 0, fpsSince: now, fps: 0, lastHoldSay: 0, paused: false, lock: new PersonLock(), people: [], sampler: sampler() }
       setLive(EMPTY)
       setStatus('running')
       run.current.raf = requestAnimationFrame(loop)
@@ -243,6 +275,13 @@ export function useCameraCoach(exerciseId: string, opts: Options = {}) {
       setError('Could not switch the camera.')
     }
   }
+
+  /** Follow the person at this point of the picture (0–1, as the user sees it) instead. */
+  const chooseAt = useCallback((x: number, y: number) => {
+    const r = run.current
+    if (!r) return
+    r.lock.choose(r.people, facing === 'user' ? 1 - x : x, y, performance.now())
+  }, [facing])
 
   /** Start counting again from zero (a new set). */
   const resetCount = useCallback(() => {
@@ -289,9 +328,16 @@ export function useCameraCoach(exerciseId: string, opts: Options = {}) {
     if (now - r.fpsSince >= 1000) { r.fps = Math.round((r.frames * 1000) / (now - r.fpsSince)); r.frames = 0; r.fpsSince = now }
 
     const c = r.counter
-    const image = res.landmarks[0], world = res.worldLandmarks[0]
+    // Several people may be in view: follow only the one being coached.
+    if (res.landmarks.length) r.sampler?.drawImage(video, 0, 0, SW, SH) // a tiny copy, for each person's colours
+    const people = res.landmarks.map((p) => describe(p as Pt[], colours(r.sampler, p as Pt[])))
+    r.people = people
+    const me = r.lock.pick(people, now)
+    const draw0 = new DrawingUtils(ctx)
+    res.landmarks.forEach((p, i) => { if (i !== me) draw0.drawConnectors(p, PoseLandmarker.POSE_CONNECTIONS, { color: 'rgba(255,255,255,.35)', lineWidth: 1 }) })
+    const image = me >= 0 ? res.landmarks[me] : undefined, world = me >= 0 ? res.worldLandmarks[me] : undefined
     let problem = '', step: ReturnType<Counter['frame']> = {}
-    if (!image || !world) problem = 'Step into the camera view'
+    if (!image || !world) problem = r.lock.lost && people.length ? 'Waiting for you. Tap yourself if the coach should follow you' : r.lock.lost ? 'Step back into view' : 'Step into the camera view'
     else {
       const draw = new DrawingUtils(ctx)
       draw.drawConnectors(image, PoseLandmarker.POSE_CONNECTIONS, { color: '#22c55e', lineWidth: 3 })
@@ -317,12 +363,13 @@ export function useCameraCoach(exerciseId: string, opts: Options = {}) {
       return {
         mode: c.mode, reps: c.reps(), partials: c.partials(), holdSec: Math.floor(c.holdMs / 1000), phase: step.phase ?? 'hold',
         cue: now < r!.shownUntil ? r!.shownCue : problem, match: step.match, ready: !!image && !problem, tracking: c.label, fps: r!.fps,
+        others: r!.lock.lost ? people.length : r!.lock.others, lost: r!.lock.lost,
       }
     }
   }
 
   return {
-    videoRef, canvasRef, status, error, setError, live, start, stop: stopAll, switchCamera, facing, cameras, resetCount, setPaused, result,
+    videoRef, canvasRef, status, error, setError, live, start, stop: stopAll, switchCamera, chooseAt, facing, cameras, resetCount, setPaused, result,
     speak, setSpeak: (on: boolean) => { setSpeakPref(on); setSpeak(on); if (!on && 'speechSynthesis' in window) speechSynthesis.cancel() },
   }
 }
