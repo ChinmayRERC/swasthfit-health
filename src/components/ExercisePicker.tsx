@@ -1,8 +1,8 @@
 // Pick exercises by picture: Basics and yoga (instant, offline) or the full 1,500-exercise library (online).
 // Used by the routine builder, the workout log and the camera coach.
 import { useEffect, useMemo, useState } from 'react'
-import type { Exercise } from '../types'
-import { searchExercises, type Page } from '../lib/exercisedb'
+import type { Exercise, Muscle } from '../types'
+import { MUSCLE_PART, searchExercises, type Page } from '../lib/exercisedb'
 import { LIBRARY, MUSCLES } from '../lib/library'
 import ExerciseGif from './ExerciseGif'
 import Icon from './Icon'
@@ -24,6 +24,8 @@ interface Props {
   picked?: string[]
   /** How many tiles to show before "Show more" (local lists). */
   limit?: number
+  /** Only exercises for this muscle (from the muscle map). */
+  muscle?: Muscle
 }
 
 export function Tile({ e, onClick, picked, small }: { e: Exercise; onClick: () => void; picked?: boolean; small?: boolean }) {
@@ -39,7 +41,7 @@ export function Tile({ e, onClick, picked, small }: { e: Exercise; onClick: () =
   )
 }
 
-export default function ExercisePicker({ onPick, picked = [], limit = 24 }: Props) {
+export default function ExercisePicker({ onPick, picked = [], limit = 24, muscle }: Props) {
   const [src, setSrc] = useState<Source>('all')
   const [q, setQ] = useState('')
   const [shown, setShown] = useState(limit)
@@ -49,15 +51,18 @@ export default function ExercisePicker({ onPick, picked = [], limit = 24 }: Prop
 
   const local = useMemo(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
-    const pool = src === 'all' && !words.length
-      ? POPULAR.map((id) => LIBRARY.find((e) => e.id === id)!).filter(Boolean)
-      : LIBRARY.filter((e) => src === 'all' || src === e.kind)
+    const pool = muscle
+      ? LIBRARY.filter((e) => (src === 'all' || src === e.kind) && e.primary.includes(muscle))
+        .concat(LIBRARY.filter((e) => (src === 'all' || src === e.kind) && !e.primary.includes(muscle) && e.secondary.includes(muscle)))
+      : src === 'all' && !words.length
+        ? POPULAR.map((id) => LIBRARY.find((e) => e.id === id)!).filter(Boolean)
+        : LIBRARY.filter((e) => src === 'all' || src === e.kind)
     if (!words.length) return pool
     return pool.filter((e) => {
       const text = `${e.name} ${e.category} ${e.primary.join(' ')} ${e.equipment.join(' ')}`.toLowerCase()
       return words.every((w) => text.includes(w))
     })
-  }, [src, q])
+  }, [src, q, muscle])
 
   // Full library: search online, waiting for a pause in typing (requests are limited).
   useEffect(() => {
@@ -66,18 +71,18 @@ export default function ExercisePicker({ onPick, picked = [], limit = 24 }: Prop
     const t = setTimeout(async () => {
       setBusy(true)
       setError('')
-      try { setPage(await searchExercises({ name: q.trim() }, abort.signal)) } catch (e) {
+      try { setPage(await searchExercises({ name: q.trim(), bodyPart: muscle ? MUSCLE_PART[muscle] : '' }, abort.signal)) } catch (e) {
         if (!abort.signal.aborted) setError(e instanceof TypeError ? 'You seem to be offline. Basics and Yoga work without internet.' : e instanceof Error ? e.message : String(e))
       }
       if (!abort.signal.aborted) setBusy(false)
     }, 450)
     return () => { clearTimeout(t); abort.abort() }
-  }, [src, q])
+  }, [src, q, muscle])
 
   async function more() {
     if (!page?.next) return
     setBusy(true)
-    try { const p = await searchExercises({ name: q.trim(), after: page.next }); setPage({ ...p, items: [...page.items, ...p.items] }) }
+    try { const p = await searchExercises({ name: q.trim(), bodyPart: muscle ? MUSCLE_PART[muscle] : '', after: page.next }); setPage({ ...p, items: [...page.items, ...p.items] }) }
     catch (e) { setError(e instanceof Error ? e.message : String(e)) }
     setBusy(false)
   }

@@ -1,7 +1,7 @@
 // The full ExerciseDB library: search, filter by body part and equipment, 25 more at a time.
 import { useEffect, useState } from 'react'
 import type { Exercise, Muscle } from '../types'
-import { BODY_PARTS, EQUIPMENT, searchExercises, type Page } from '../lib/exercisedb'
+import { BODY_PARTS, EQUIPMENT, MUSCLE_PART as PART, searchExercises, type Page } from '../lib/exercisedb'
 import { LIBRARY, MUSCLES } from '../lib/library'
 import ExerciseGif from './ExerciseGif'
 import { Tile } from './ExercisePicker'
@@ -16,12 +16,6 @@ let last = { name: '', bodyPart: '', equipment: '' }
 let lastPage: Page | null = null
 let lastMuscle: Muscle | undefined
 
-/** ExerciseDB groups exercises by body part, not muscle. */
-const PART: Record<Muscle, string> = {
-  neck: 'neck', traps: 'back', shoulders: 'shoulders', chest: 'chest', biceps: 'upper arms', triceps: 'upper arms', forearms: 'lower arms',
-  'upper-back': 'back', 'lower-back': 'back', abs: 'waist', obliques: 'waist', 'hip-flexors': 'waist', glutes: 'upper legs',
-  abductors: 'upper legs', adductors: 'upper legs', quadriceps: 'upper legs', hamstrings: 'upper legs', calves: 'lower legs',
-}
 
 export default function ExerciseLibrary({ onOpen }: { onOpen: (id: string) => void }) {
   const [f, setF] = useState(last)

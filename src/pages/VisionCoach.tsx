@@ -2,15 +2,16 @@
 // and it counts reps or times holds, runs the sets and rests, gives cues and saves the session. All on-device.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import type { Exercise, Session } from '../types'
+import type { Exercise, Muscle, Session } from '../types'
 import CoachView from '../components/CoachView'
 import ExerciseGif from '../components/ExerciseGif'
 import ExercisePicker, { Tile } from '../components/ExercisePicker'
 import Icon from '../components/Icon'
+import MuscleMap from '../components/MuscleMap'
 import { checkForm } from '../lib/ai'
 import { setFormControls } from '../lib/agentTools'
 import { findRule } from '../lib/exercises'
-import { findExercise, itemFor } from '../lib/library'
+import { findExercise, itemFor, MUSCLES } from '../lib/library'
 import { get, newId, today, upsert, useStore } from '../lib/store'
 import { useSession } from '../lib/supabase'
 import { say, setupTip, useCameraCoach, type SetResult } from '../lib/useCameraCoach'
@@ -49,6 +50,10 @@ function Picker({ onPick, onCancel }: { onPick: (e: Exercise) => void; onCancel?
   const workouts = useStore('workouts')
   const sessions = useStore('sessions')
   const planned = workouts.filter((w) => w.days?.includes(todayWeekday()) && w.items.length)
+  const [muscle, setMuscleState] = useState<Muscle>()
+  const listRef = useRef<HTMLDivElement>(null)
+  // Picking a muscle shows its exercises right below the map.
+  const setMuscle = (m?: Muscle) => { setMuscleState(m); if (m) requestAnimationFrame(() => listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })) }
   const recent = useMemo(() => [...new Set(sessions.slice().reverse().flatMap((s) => s.sets.map((x) => x.exerciseId)))].slice(0, 6), [sessions])
   const todayIds = [...new Set(planned.flatMap((w) => w.items.map((i) => i.exerciseId)))].slice(0, 8)
   useRemote([...recent, ...todayIds])
@@ -72,8 +77,13 @@ function Picker({ onPick, onCancel }: { onPick: (e: Exercise) => void; onCancel?
         </>
       )}
       {recent.length > 0 && <><div className="section-title"><h3>Do again</h3></div>{tiles(recent)}</>}
-      <div className="section-title"><h3>{planned.length || recent.length ? 'Or pick anything' : 'Good ones to start with'}</h3></div>
-      <ExercisePicker onPick={onPick} />
+      <div className="section-title"><h3>Or tap the muscle you want to work</h3></div>
+      <div className="coach-muscle-map"><MuscleMap selected={muscle} onPick={setMuscle} /></div>
+      <div className="section-title" ref={listRef}>
+        <h3>{muscle ? `For your ${MUSCLES.find((m) => m.id === muscle)?.label.toLowerCase()}` : planned.length || recent.length ? 'Or pick anything' : 'Good ones to start with'}</h3>
+        {muscle && <button type="button" className="btn-link" onClick={() => setMuscle(undefined)}>Show all</button>}
+      </div>
+      <ExercisePicker onPick={onPick} muscle={muscle} />
     </>
   )
 }
