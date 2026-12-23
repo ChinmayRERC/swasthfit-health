@@ -272,20 +272,240 @@ label:has(> input[type='checkbox']), label:has(> input[type='radio']) { display:
 .lib-hero-text input { width: 100%; min-height: 52px; border-radius: 16px; font-size: 16px; }
 .lib-stats { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
 .lib-stats b { color: var(--ink); font-size: 15px; }
-.muscle-map { background: radial-gradient(120% 80% at 50% 30%, #1c1d1f, #0b0b0c 70%); border-radius: 28px; padding: 18px 16px 12px; color: #e8eaec; display: grid; justify-items: center; gap: 6px; }
-.muscle-sex { display: inline-flex; background: #1d1e20; border: 1px solid #2c2e31; border-radius: 999px; padding: 4px; }
-.muscle-sex button { min-height: 0; height: 36px; border: 0; border-radius: 999px; background: transparent; color: #c9cdd2; padding: 0 20px; font-weight: 700; }
-.muscle-sex button[aria-checked='true'] { background: var(--green); color: #fff; }
-.muscle-views { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; }
-.muscle-view { margin: 0; display: grid; justify-items: center; gap: 6px; }
-.muscle-view figcaption { font-size: 11px; letter-spacing: .24em; font-weight: 800; color: #8d9196; }
-.muscle-figure { display: block; width: 100%; max-width: 210px; height: auto; touch-action: manipulation; user-select: none; overflow: visible; }
-.muscle-figure path { stroke: #eef0f2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.muscle-figure .body-base { fill: #6f7276; stroke-width: 1.6; }
-.muscle-figure .muscle { fill: #8b8e92; stroke-width: 1.1; cursor: pointer; transition: fill .15s; }
-.muscle-figure .muscle.is-hover { fill: #b4b8bc; }
-.muscle-figure .muscle.is-on { fill: var(--green); }
-.muscle-figure .muscle-line { fill: none; stroke-width: .8; opacity: .8; pointer-events: none; }
-.muscle-figure .body-skin { fill: #0b0b0c; stroke-width: 1.4; pointer-events: none; }
-.muscle-hint { margin: 0; justify-self: stretch; border-top: 1px solid #26282b; padding-top: 10px; font-size: 13px; color: #9a9ea3; min-height: 1.4em; }
+/* Muscle map: drawing and styles from the chinnu-healthai app (geometry: react-native-body-highlighter, MIT). */
+.explore-body-card { --signal: #0066cc; --ink: #1d1d1f; --radius-pill: 999px; --shadow-md: 0 18px 40px -24px rgba(0,0,0,.45); }
+.explore-body-card {
+  position: relative;
+  min-height: 540px;
+  padding: 18px;
+  border-radius: 32px;
+  background:
+    radial-gradient(circle at 50% 18%, rgba(255, 255, 255, 0.045), transparent 52%),
+    #0b0c0b;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: var(--shadow-md);
+}
+
+.body-toggle {
+  position: relative;
+  z-index: 2;
+  width: max-content;
+  margin: 0 auto;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.07);
+  display: flex;
+  gap: 2px;
+}
+
+.body-toggle button {
+  min-height: 36px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 11.5px;
+  font-weight: 700;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.body-toggle button.active {
+  background: var(--signal);
+  color: var(--ink);
+}
+
+.anatomy-pair {
+  width: 100%;
+  min-height: 0;
+  margin: 8px auto 4px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 8px;
+}
+
+.anatomy-view {
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.anatomy-view > span {
+  color: rgba(255, 255, 255, 0.58);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.explore-body-card .anatomy-figure {
+  width: auto;
+  max-width: 100%;
+  height: 430px;
+  margin: 6px auto 0;
+  overflow: visible;
+  user-select: none;
+}
+
+.explore-body-card .anatomy-base {
+  fill: #7d7b7d;
+  stroke: none;
+}
+
+.explore-body-card .anatomy-body {
+  fill: #0b0c0b;
+  stroke: rgba(255, 255, 255, 0.92);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.explore-body-card .anatomy-body path,
+.explore-body-card .anatomy-region path,
+.explore-body-card .anatomy-outline {
+  vector-effect: non-scaling-stroke;
+}
+
+.explore-body-card .anatomy-region {
+  fill: #7d7b7d;
+  stroke: rgba(255, 255, 255, 0.78);
+  stroke-width: 1;
+  stroke-linejoin: round;
+  transition: fill 160ms ease;
+}
+
+.explore-body-card .anatomy-figure.female .anatomy-region {
+  fill: #7d7b7d;
+}
+
+.explore-body-card .anatomy-region.interactive {
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.explore-body-card .anatomy-region.interactive:hover,
+.explore-body-card .anatomy-region.interactive:focus-visible {
+  fill: #c17b8d;
+  filter: none;
+}
+
+.explore-body-card .anatomy-region.selected,
+.explore-body-card .anatomy-figure.female .anatomy-region.selected {
+  fill: #ff5d82;
+  filter: none;
+}
+
+.explore-body-card .anatomy-outline {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.92);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.explore-body-card .anatomy-joints {
+  display: none;
+}
+
+.anatomy-outline {
+  fill: none;
+  stroke: rgba(235, 243, 229, 0.72);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.anatomy-region {
+  fill: #5d6d61;
+  stroke: rgba(235, 243, 229, 0.34);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  transition: fill 200ms ease, filter 200ms ease;
+}
+
+.anatomy-region.interactive {
+  cursor: pointer;
+  outline: none;
+}
+
+.anatomy-region.interactive:hover,
+.anatomy-region.interactive:focus {
+  fill: #8ba967;
+  filter: drop-shadow(0 0 6px rgba(215, 241, 125, 0.5));
+}
+
+.anatomy-region.selected {
+  fill: var(--signal);
+  filter: drop-shadow(0 0 10px rgba(215, 241, 125, 0.55));
+}
+
+.anatomy-region .muscle-detail {
+  fill: none;
+  stroke: rgba(235, 243, 229, 0.42);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.anatomy-joints {
+  fill: #e68b94;
+  stroke: rgba(255, 220, 224, 0.75);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.anatomy-figure.female .anatomy-region {
+  fill: #6c6872;
+}
+
+.anatomy-figure.female .anatomy-region.selected {
+  fill: var(--signal);
+}
+
+.body-card-footer {
+  position: relative;
+  z-index: 2;
+  min-height: 44px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.body-card-footer small {
+  color: rgba(255, 255, 255, 0.54);
+  font-size: 10.5px;
+}
+
+.body-card-footer button {
+  min-height: 38px;
+  padding: 0 11px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.body-card-footer button svg {
+  width: 12px;
+  height: 12px;
+}
+@media (max-width: 980px) { .explore-body-card { min-height: 500px; } .explore-body-card .anatomy-figure { height: 390px; } }
+@media (max-width: 760px) { .explore-body-card { min-height: 440px; border-radius: 24px; } .explore-body-card .anatomy-figure { height: 330px; } }
 @media (max-width: 850px) { .lib-hero { grid-template-columns: 1fr; } .lib-hero-text { padding: 22px; } }
