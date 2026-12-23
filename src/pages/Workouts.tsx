@@ -23,7 +23,7 @@ type View =
   | { name: 'coach'; id: string }
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'library', label: 'Library' },
+  { id: 'library', label: 'Exercises' },
   { id: 'exercise', label: 'Basics' },
   { id: 'yoga', label: 'Yoga' },
   { id: 'routines', label: 'Routines' },

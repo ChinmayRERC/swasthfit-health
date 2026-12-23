@@ -1,4 +1,4 @@
-// Pick exercises by picture: Basics and yoga (instant, offline) or the full 1,500-exercise library (online).
+// Pick exercises by picture: Popular, Basics, Exercises (the full library, online) or Yoga.
 // Used by the routine builder, the workout log and the camera coach.
 import { useEffect, useMemo, useState } from 'react'
 import type { Exercise, Muscle } from '../types'
@@ -10,7 +10,7 @@ import { muted, row } from './ui'
 
 type Source = 'all' | 'exercise' | 'yoga' | 'library'
 const SOURCES: { id: Source; label: string }[] = [
-  { id: 'all', label: 'Popular' }, { id: 'exercise', label: 'Basics' }, { id: 'yoga', label: 'Yoga' }, { id: 'library', label: 'All 1,500' },
+  { id: 'all', label: 'Popular' }, { id: 'exercise', label: 'Basics' }, { id: 'library', label: 'Exercises' }, { id: 'yoga', label: 'Yoga' },
 ]
 const muscleLabel = (e: Exercise) => e.primary.map((m) => MUSCLES.find((x) => x.id === m)?.label).filter(Boolean).slice(0, 2).join(', ') || e.category
 
@@ -72,7 +72,7 @@ export default function ExercisePicker({ onPick, picked = [], limit = 24, muscle
       setBusy(true)
       setError('')
       try { setPage(await searchExercises({ name: q.trim(), bodyPart: muscle ? MUSCLE_PART[muscle] : '' }, abort.signal)) } catch (e) {
-        if (!abort.signal.aborted) setError(e instanceof TypeError ? 'You seem to be offline. Basics and Yoga work without internet.' : e instanceof Error ? e.message : String(e))
+        if (!abort.signal.aborted) setError(e instanceof TypeError ? 'You seem to be offline. Popular, Basics and Yoga work without internet.' : e instanceof Error ? e.message : String(e))
       }
       if (!abort.signal.aborted) setBusy(false)
     }, 450)
@@ -97,7 +97,7 @@ export default function ExercisePicker({ onPick, picked = [], limit = 24, muscle
           <button key={s.id} type="button" role="tab" aria-selected={src === s.id} onClick={() => { setSrc(s.id); setShown(limit) }}>{s.label}</button>
         ))}
       </div>
-      {src === 'library' && <p style={{ ...muted, fontSize: 13 }} role="status">{busy ? 'Loading…' : page ? `${page.total.toLocaleString()} exercises` : ''}</p>}
+      {src === 'library' && busy && !page && <p style={{ ...muted, fontSize: 13 }} role="status">Loading…</p>}
       {error && <p className="tip" role="alert">{error}</p>}
       {!items.length && !busy && !error && <p style={muted}>Nothing matches. Try another word, or look in another tab.</p>}
       <div className="exercise-grid pick-grid">
