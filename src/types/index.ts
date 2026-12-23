@@ -79,7 +79,7 @@ export interface Exercise {
   hasFormCoach: boolean
   /** Set for exercises loaded live from ExerciseDB; their ids start with 'edb-'. */
   source?: 'exercisedb'
-  /** Animated demonstration: ExerciseDB's, or our own for yoga (public/yoga-poses). */
+  /** Animated demonstration: ExerciseDB's, or our own for yoga and Basics (public/yoga-poses, public/exercise-poses). */
   gifUrl?: string
 }
 
@@ -108,8 +108,11 @@ export interface Session {
   date: DateKey
   startedAt: string
   durationSec: number
-  source: 'player' | 'vision-coach'
+  /** manual: logged by hand, without the player or the camera. */
+  source: 'player' | 'vision-coach' | 'manual'
   workoutId?: string
+  /** For manual logs: what was done, e.g. "Brisk walk" or the routine's name. */
+  title?: string
   sets: { exerciseId: string; reps: number; holdSec?: number; formScore?: number; cues?: string[] }[]
   caloriesBurned: number
 }

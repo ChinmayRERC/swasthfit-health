@@ -1,9 +1,11 @@
 // The full ExerciseDB library: search, filter by body part and equipment, 25 more at a time.
 import { useEffect, useState } from 'react'
-import type { Exercise } from '../types'
+import type { Exercise, Muscle } from '../types'
 import { BODY_PARTS, EQUIPMENT, searchExercises, type Page } from '../lib/exercisedb'
-import { MUSCLES } from '../lib/library'
+import { LIBRARY, MUSCLES } from '../lib/library'
 import ExerciseGif from './ExerciseGif'
+import { Tile } from './ExercisePicker'
+import MuscleMap from './MuscleMap'
 import { muted, row } from './ui'
 
 const label = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -12,6 +14,14 @@ const mainMuscles = (e: Exercise) => e.primary.map((m) => MUSCLES.find((x) => x.
 // Kept while the app is open, so going back from an exercise returns to the same results.
 let last = { name: '', bodyPart: '', equipment: '' }
 let lastPage: Page | null = null
+let lastMuscle: Muscle | undefined
+
+/** ExerciseDB groups exercises by body part, not muscle. */
+const PART: Record<Muscle, string> = {
+  neck: 'neck', traps: 'back', shoulders: 'shoulders', chest: 'chest', biceps: 'upper arms', triceps: 'upper arms', forearms: 'lower arms',
+  'upper-back': 'back', 'lower-back': 'back', abs: 'waist', obliques: 'waist', 'hip-flexors': 'waist', glutes: 'upper legs',
+  abductors: 'upper legs', adductors: 'upper legs', quadriceps: 'upper legs', hamstrings: 'upper legs', calves: 'lower legs',
+}
 
 export default function ExerciseLibrary({ onOpen }: { onOpen: (id: string) => void }) {
   const [f, setF] = useState(last)
@@ -19,6 +29,9 @@ export default function ExerciseLibrary({ onOpen }: { onOpen: (id: string) => vo
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
+  const [muscle, setMuscle] = useState(lastMuscle)
+  const ours = muscle ? LIBRARY.filter((e) => e.primary.includes(muscle)) : []
+  const pickMuscle = (m?: Muscle) => { lastMuscle = m; setMuscle(m); setF({ ...f, bodyPart: m ? PART[m] : '' }) }
 
   useEffect(() => {
     if (lastPage && f === last) return // coming back: results are already here
@@ -58,10 +71,25 @@ export default function ExerciseLibrary({ onOpen }: { onOpen: (id: string) => vo
 
   return (
     <div>
+      <div className="lib-hero">
+        <div className="lib-hero-text">
+          <p className="eyebrow" style={{ margin: 0 }}>The movement library</p>
+          <h2>Find a movement <span>that fits your day.</span></h2>
+          <p className="muted" style={{ margin: 0 }}>1,500 exercises with animations, 128 animated yoga poses, and a camera coach for every one of them. Search, or tap a muscle.</p>
+          <input type="search" placeholder="Search exercise or muscle" aria-label="Search" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+          <div className="lib-stats"><span><b>{page?.total?.toLocaleString() ?? '1,500'}</b> matching</span><span><b>{LIBRARY.filter((e) => e.kind === 'yoga').length}</b> yoga poses</span><span><b>All</b> camera-coached</span></div>
+        </div>
+        <MuscleMap selected={muscle} onPick={pickMuscle} />
+      </div>
+      {muscle && ours.length > 0 && (
+        <section style={{ marginBottom: 16 }}>
+          <div className="section-title"><h3>Basics and yoga for your {MUSCLES.find((m) => m.id === muscle)?.label.toLowerCase()}</h3><button type="button" className="btn-link" onClick={() => pickMuscle(undefined)}>Clear</button></div>
+          <div className="exercise-grid pick-grid">{ours.slice(0, 12).map((e) => <Tile key={e.id} e={e} onClick={() => onOpen(e.id)} />)}</div>
+          <h3 style={{ marginTop: 18 }}>From the full library</h3>
+        </section>
+      )}
       <div style={{ ...row, marginBottom: 12 }}>
-        <input type="search" placeholder="Search all exercises…" aria-label="Search" value={f.name}
-          onChange={(e) => setF({ ...f, name: e.target.value })} style={{ flex: '3 1 240px' }} />
-        <select value={f.bodyPart} onChange={(e) => setF({ ...f, bodyPart: e.target.value })} aria-label="Body part" style={{ flex: '1 1 130px', minWidth: 0 }}>
+        <select value={f.bodyPart} onChange={(e) => { lastMuscle = undefined; setMuscle(undefined); setF({ ...f, bodyPart: e.target.value }) }} aria-label="Body part" style={{ flex: '1 1 130px', minWidth: 0 }}>
           <option value="">Any body part</option>
           {BODY_PARTS.map((b) => <option key={b} value={b}>{label(b)}</option>)}
         </select>

@@ -34,6 +34,8 @@ export interface Body {
   width(j: Joint): number
   /** True when every listed joint is visible on both sides. */
   visible(joints: Joint[], min?: number): boolean
+  /** True when every listed joint is visible on this side. */
+  visibleSide(joints: Joint[], side: Side, min?: number): boolean
 }
 
 export function makeBody(world: Pt[], visibility: number[]): Body {
@@ -59,6 +61,7 @@ export function makeBody(world: Pt[], visibility: number[]): Body {
     width: (j) => Math.abs(p('left', j).x - p('right', j).x),
     visible: (joints, min = 0.5) =>
       joints.every((j) => (visibility[IDX.left[j]] ?? 0) >= min && (visibility[IDX.right[j]] ?? 0) >= min),
+    visibleSide: (joints, s, min = 0.5) => joints.every((j) => (visibility[IDX[s][j]] ?? 0) >= min),
   }
 }
 

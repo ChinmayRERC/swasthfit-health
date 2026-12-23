@@ -7,14 +7,17 @@ import { newId, today, upsert, useStore } from '../lib/store'
 import { kcal } from '../lib/workout'
 import { setWorkoutControls } from '../lib/agentTools'
 import ExerciseGif from './ExerciseGif'
+import CoachView from './CoachView'
+import Icon from './Icon'
+import { say, setupTip, useCameraCoach } from '../lib/useCameraCoach'
 import { card, muted, row } from './ui'
 
 type Phase = 'work' | 'rest' | 'done'
 type DoneSet = Session['sets'][number] & { activeSec: number }
 
-interface Props { title: string; items: WorkoutItem[]; workoutId?: string; onExit: () => void }
+interface Props { title: string; items: WorkoutItem[]; workoutId?: string; onExit: () => void; /** Start with the camera counting. */ camera?: boolean }
 
-export default function WorkoutPlayer({ title, items, workoutId, onExit }: Props) {
+export default function WorkoutPlayer({ title, items, workoutId, onExit, camera = false }: Props) {
   const weightKg = useStore('profile')?.weightKg ?? 65
   const [idx, setIdx] = useState(0)
   const [set, setSet] = useState(1)
@@ -32,6 +35,22 @@ export default function WorkoutPlayer({ title, items, workoutId, onExit }: Props
   const perSide = !!ex?.rx.perSide
   const holdTotal = (item?.holdSec ?? 0) * (perSide ? 2 : 1)
   const elapsed = (now - phaseStart.current) / 1000
+
+  // Camera mode: the camera counts reps and times holds, and the set ends by itself at the target.
+  const [useCam, setUseCam] = useState(camera)
+  const coach = useCameraCoach(item?.exerciseId ?? '')
+  const camOn = useCam && coach.status === 'running'
+  useEffect(() => { if (useCam && coach.status === 'idle' && phase !== 'done') void coach.start() }, [useCam])
+  useEffect(() => {
+    if (!camOn) return
+    if (phase === 'work') { coach.resetCount(); coach.setPaused(false) } else coach.setPaused(true)
+  }, [phase, idx, set, camOn])
+  const reached = camOn && phase === 'work' && ((item?.reps && coach.live.reps >= item.reps) || (item?.holdSec && coach.live.holdSec >= holdTotal))
+  const doneKey = useRef('')
+  useEffect(() => {
+    const k = `${idx}:${set}`
+    if (reached && doneKey.current !== k) { doneKey.current = k; say('Set done', true); finishSet() }
+  })
 
   // One clock drives every countdown.
   useEffect(() => {
@@ -72,7 +91,13 @@ export default function WorkoutPlayer({ title, items, workoutId, onExit }: Props
 
   function finishSet() {
     const activeSec = Math.round((Date.now() - phaseStart.current) / 1000)
-    done.current.push({ exerciseId: item.exerciseId, reps: item.reps ?? 0, holdSec: item.holdSec ? Math.min(activeSec, holdTotal) : undefined, activeSec })
+    const counted = camOn ? coach.result() : null
+    done.current.push({
+      exerciseId: item.exerciseId, activeSec,
+      reps: counted && item.reps ? counted.reps : item.reps ?? 0,
+      holdSec: item.holdSec ? (counted ? counted.holdSec ?? 0 : Math.min(activeSec, holdTotal)) : undefined,
+      ...(counted && { formScore: counted.formScore, cues: counted.cues }),
+    })
     setHolding(false)
     navigator.vibrate?.(200)
     const last = set >= item.sets && idx >= items.length - 1
@@ -90,13 +115,14 @@ export default function WorkoutPlayer({ title, items, workoutId, onExit }: Props
 
   function finish() {
     setPhase('done')
+    coach.stop()
     const sets = done.current
     if (!sets.length) return setSaved('No sets completed, so nothing was saved.')
     const calories = sets.reduce((t, s) => t + kcal(findExercise(s.exerciseId)?.met ?? 3, weightKg, s.activeSec), 0)
     upsert('sessions', {
       id: newId(), date: today(), startedAt: startedAt.current.toISOString(),
       durationSec: Math.round((Date.now() - startedAt.current.getTime()) / 1000), source: 'player', workoutId,
-      sets: sets.map(({ exerciseId, reps, holdSec }) => ({ exerciseId, reps, holdSec })),
+      sets: sets.map(({ exerciseId, reps, holdSec, formScore, cues }) => ({ exerciseId, reps, holdSec, formScore, cues })),
       caloriesBurned: Math.round(calories * 10) / 10,
     })
     setSaved(`Saved: ${sets.length} sets, ≈ ${Math.round(calories)} kcal.`)
@@ -126,6 +152,19 @@ export default function WorkoutPlayer({ title, items, workoutId, onExit }: Props
       </div>
       <p style={muted}>Exercise {idx + 1} of {items.length}</p>
       <progress value={idx} max={items.length} style={{ width: '100%' }} />
+      <div style={{ ...row, margin: '10px 0' }}>
+        <button type="button" className={useCam ? 'btn-soft' : 'btn-primary'} onClick={() => { if (useCam) coach.stop(); setUseCam(!useCam) }}>
+          <Icon name="camera" size={16} /> {useCam ? 'Turn camera off' : 'Let the camera count for me'}
+        </button>
+        {useCam && <span style={muted}>Sets end by themselves when you reach the target.</span>}
+      </div>
+      {useCam && (
+        <div style={{ marginBottom: 12 }}>
+          <CoachView coach={coach} goal={{ reps: item.reps, holdSec: item.holdSec && holdTotal }} setupTip={setupTip(item.exerciseId)}
+            banner={phase === 'rest' ? `Rest ${left} s${nextEx ? `\nNext: ${nextEx.name}` : ''}` : undefined} />
+          {coach.error && <p role="alert" style={{ color: '#dc2626' }}>{coach.error}</p>}
+        </div>
+      )}
 
       {phase === 'rest' ? (
         <div style={{ ...card, textAlign: 'center', marginTop: 12 }}>
@@ -139,7 +178,9 @@ export default function WorkoutPlayer({ title, items, workoutId, onExit }: Props
           <h3 style={{ marginTop: 0 }}>{ex.name}</h3>
           {ex.gifUrl && <div className="exercise-figure"><ExerciseGif url={ex.gifUrl} name={ex.name} icon={ex.kind === 'yoga' ? 'yoga' : 'dumbbell'} /></div>}
           <p style={{ fontSize: 22 }}>Set {set} of {item.sets}: <b>{target}</b></p>
-          {item.holdSec ? (
+          {camOn ? (
+            <button onClick={finishSet}>✓ Set done</button>
+          ) : item.holdSec ? (
             holding ? (
               <div style={{ textAlign: 'center' }}>
                 <div style={{ fontSize: 56, fontWeight: 700 }} aria-live="polite">{left}s</div>

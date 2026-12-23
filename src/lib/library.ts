@@ -376,7 +376,7 @@ export const WORKOUTS: Exercise[] = build('exercise', [
     steps: ['Sit tall.', 'Bring one ear towards your shoulder.', 'Keep the other shoulder down.', 'Hold, then switch.'],
     safety: ['Elderly people and those with cervical spondylitis or high blood pressure may avoid neck movements (CYP).'],
     rx: hold(1, 20, 10, true), met: 2.3, metCode: '02101' },
-])
+]).map((e) => ({ ...e, gifUrl: e.gifUrl ?? `/exercise-poses/${e.id}.webp` })) // animations made by tools/yoga (moves.py)
 
 const yogaHold = (sec: number, sets = 2, perSide = false) => hold(sets, sec, 15, perSide)
 

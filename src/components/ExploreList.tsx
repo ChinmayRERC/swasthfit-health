@@ -50,7 +50,7 @@ export default function ExploreList({ kind, onOpen }: { kind: Exercise['kind']; 
         {kind === 'exercise' && (
           <label><input type="checkbox" checked={noEquipment} onChange={(e) => setNoEquipment(e.target.checked)} /> No equipment</label>
         )}
-        <label><input type="checkbox" checked={coachOnly} onChange={(e) => setCoachOnly(e.target.checked)} /> AI coach</label>
+        <label><input type="checkbox" checked={coachOnly} onChange={(e) => setCoachOnly(e.target.checked)} /> Full form check</label>
       </div>
       <p style={muted}>{shown.length} of {items.length} {kind === 'yoga' ? 'poses and practices' : 'exercises'}</p>
       <div className={kind === 'yoga' ? 'exercise-grid' : undefined} style={kind === 'yoga' ? undefined : grid}>
@@ -60,7 +60,7 @@ export default function ExploreList({ kind, onOpen }: { kind: Exercise['kind']; 
             <span className="exercise-tile-body">
               <b>{e.name}</b>
               <span style={{ ...muted, fontSize: 13 }}>{label(e.category)} · {label(e.difficulty)}</span>
-              <span>{e.hasFormCoach && <span style={chip}>AI coach</span>}<span style={{ ...chip, background: '#EEF1EB', color: '#3E4E43' }}>{e.rx.sets} × {e.rx.reps ?? `${e.rx.holdSec} s`}</span></span>
+              <span>{e.hasFormCoach && <span style={chip}>Form check</span>}<span style={{ ...chip, background: '#EEF1EB', color: '#3E4E43' }}>{e.rx.sets} × {e.rx.reps ?? `${e.rx.holdSec} s`}</span></span>
             </span>
           </button>
         ) : (
@@ -69,7 +69,7 @@ export default function ExploreList({ kind, onOpen }: { kind: Exercise['kind']; 
             <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
               <b style={{ fontSize: 16 }}>{e.name}</b>
               <span style={muted}>{label(e.category)} · {label(e.difficulty)} · {e.equipment.join(', ')}</span>
-              <span>{e.hasFormCoach && <span style={chip}>AI coach</span>}<span style={{ ...chip, background: '#EEF1EB', color: '#3E4E43' }}>{e.rx.sets} × {e.rx.reps ?? `${e.rx.holdSec} s`}</span></span>
+              <span>{e.hasFormCoach && <span style={chip}>Form check</span>}<span style={{ ...chip, background: '#EEF1EB', color: '#3E4E43' }}>{e.rx.sets} × {e.rx.reps ?? `${e.rx.holdSec} s`}</span></span>
             </span>
             <Icon name="chev" />
           </button>

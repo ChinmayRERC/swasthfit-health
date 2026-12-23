@@ -1,0 +1,329 @@
+// The camera coach engine, shared by the Vision Coach page and the workout player.
+// Runs MediaPipe pose tracking on the device, counts reps or times holds for any exercise, gives cues,
+// and can say the count out loud. The camera stays on when the exercise changes (for whole workouts).
+import { DrawingUtils, PoseLandmarker } from '@mediapipe/tasks-vision'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { AutoHold, AutoReps, motion, planFor, readAngles, type Plan } from './autoCoach'
+import { findRule, type ExerciseRule } from './exercises'
+import { createLandmarker } from './landmarker'
+import { findExercise } from './library'
+import { makeBody, RepCounter, type Phase } from './pose'
+import { voiceActive } from './voice'
+
+const FRAME_MS = 1000 / 15 // ~15 FPS keeps phones cool and is enough for exercise speed
+const CUE_FRAMES = 4 // a rule's problem must last ~0.25 s before it shows (filters landmark noise)
+const CUE_SHOW_MS = 2000
+export const NO_WEBGL =
+  'Pose tracking needs WebGL, which is turned off in this browser. In Chrome, turn on Settings → System → "Use graphics acceleration when available" and relaunch, or try another browser.'
+
+export interface Live {
+  mode: 'reps' | 'hold'
+  reps: number
+  partials: number
+  holdSec: number
+  phase: Phase
+  /** Shown big at the bottom: a form cue, or what to do to get started. */
+  cue: string
+  /** How close to the yoga target, 0–100. */
+  match?: number
+  /** True once the whole body is in view and counting works. */
+  ready: boolean
+  /** Which joint is being followed, e.g. "knees". */
+  tracking?: string
+  fps: number
+}
+export const EMPTY: Live = { mode: 'reps', reps: 0, partials: 0, holdSec: 0, phase: 'hold', cue: '', ready: false, fps: 0 }
+
+/** One set's result, for saving. */
+export interface SetResult { exerciseId: string; reps: number; holdSec?: number; formScore?: number; cues: string[] }
+
+/** Counts one exercise: the hand-written rule when there is one, otherwise the automatic coach. */
+interface Counter {
+  mode: 'reps' | 'hold'
+  reps(): number
+  partials(): number
+  holdMs: number
+  badMs: number
+  goodReps: number
+  cues: Set<string>
+  label?: string
+  frame(body: ReturnType<typeof makeBody>, world: { x: number; y: number; z: number }[], dt: number, now: number):
+    { event?: 'rep' | 'partial'; cue?: string; problem?: string; match?: number; phase?: Phase }
+}
+
+function ruleCounter(rule: ExerciseRule): Counter {
+  const counter = rule.reps && new RepCounter(rule.reps)
+  let streakCue = '', streak = 0, repHadCue = false
+  const c: Counter = {
+    mode: rule.hold ? 'hold' : 'reps', reps: () => counter?.reps ?? 0, partials: () => counter?.partials ?? 0,
+    holdMs: 0, badMs: 0, goodReps: 0, cues: new Set(),
+    frame(body, _w, dt) {
+      if (!body.visible(rule.need)) return { problem: 'Step back so your whole body is visible' }
+      const inPose = rule.hold ? rule.hold(body) : true
+      if (rule.hold && inPose) c.holdMs += dt
+      let event: 'rep' | 'partial' | undefined, cue: string | undefined
+      if (counter && rule.reps) {
+        const e = counter.update(rule.reps.metric(body))
+        if (e === 'rep' && !repHadCue) c.goodReps++
+        if (e === 'partial') cue = rule.reps.partialCue
+        if (e) { event = e; repHadCue = false }
+      }
+      const failed = inPose ? rule.checks.find((k) => (k.when !== 'peak' || counter?.atPeak) && k.bad(body)) : undefined
+      if (failed) {
+        streak = streakCue === failed.cue ? streak + 1 : 1
+        streakCue = failed.cue
+        if (streak >= CUE_FRAMES) { cue = failed.cue; repHadCue = true; if (rule.hold) c.badMs += dt }
+      } else { streak = 0; streakCue = '' }
+      return { event, cue, problem: rule.hold && !inPose ? 'Get into position' : undefined, phase: counter?.phase }
+    },
+  }
+  return c
+}
+
+function autoCounter(plan: Plan): Counter {
+  const reps = plan.mode === 'reps' ? new AutoReps(plan.prefer) : undefined
+  const hold = plan.mode === 'hold' ? new AutoHold(plan.target) : undefined
+  let prev: { x: number; y: number; z: number }[] | undefined
+  let speed = 0
+  const c: Counter = {
+    mode: plan.mode, reps: () => reps?.reps ?? 0, partials: () => reps?.partials ?? 0, holdMs: 0, badMs: 0, goodReps: 0, cues: new Set(),
+    frame(body, world, dt, now) {
+      if (!body.visible(['shoulder', 'hip'], 0.4)) return { problem: 'Step back so your whole body is visible' }
+      const a = readAngles(body)
+      if (hold) {
+        speed = speed * 0.7 + motion(prev, world, dt) * 0.3
+        prev = world.map((p) => ({ x: p.x, y: p.y, z: p.z ?? 0 }))
+        const s = hold.update(a, speed, dt)
+        c.holdMs = hold.holdMs
+        c.badMs = hold.badMs
+        return s
+      }
+      const s = reps!.update(a, now)
+      c.label = reps!.metric ? { knee: 'knees', hip: 'hips', elbow: 'elbows', shoulder: 'arms' }[reps!.metric.split('-')[0]] : undefined
+      if (s.event === 'rep' && !s.cue) c.goodReps++
+      return s
+    },
+  }
+  return c
+}
+
+export function counterFor(exerciseId: string): Counter {
+  const rule = findRule(exerciseId)
+  if (rule) return ruleCounter(rule)
+  const e = findExercise(exerciseId)
+  return autoCounter(e ? planFor(e) : { mode: 'reps', prefer: [], view: 'side' })
+}
+
+/** How to stand for this exercise, in one line. */
+export function setupTip(exerciseId: string) {
+  const rule = findRule(exerciseId), e = findExercise(exerciseId)
+  const view = rule?.view ?? (e ? planFor(e).view : 'side')
+  return `Prop your phone up about 2–3 m away and stand ${view === 'side' ? 'side-on to' : 'facing'} it, with your whole body in view.`
+}
+
+// ---- speaking the count (the browser's own voice, works offline) ----
+let lastSpoken = 0
+export function say(text: string, urgent = false) {
+  if (!('speechSynthesis' in window) || voiceActive()) return // the live voice coach does the talking then
+  const now = Date.now()
+  if (!urgent && now - lastSpoken < 2500) return
+  lastSpoken = now
+  if (urgent) speechSynthesis.cancel()
+  const u = new SpeechSynthesisUtterance(text)
+  u.rate = 1.05
+  speechSynthesis.speak(u)
+}
+const SPEAK_KEY = 'swasthfit:speakCount'
+export const speakPref = () => localStorage.getItem(SPEAK_KEY) !== 'off'
+export const setSpeakPref = (on: boolean) => localStorage.setItem(SPEAK_KEY, on ? 'on' : 'off')
+
+interface Run {
+  stream: MediaStream
+  lm: PoseLandmarker
+  raf: number
+  lastFrame: number
+  counter: Counter
+  shownCue: string
+  shownUntil: number
+  frames: number
+  fpsSince: number
+  fps: number
+  lastHoldSay: number
+  paused: boolean
+}
+
+export interface Options {
+  /** Called on every counted rep or half rep (for the voice coach). */
+  onEvent?: (e: 'rep' | 'partial', live: Live, cue?: string) => void
+}
+
+export function useCameraCoach(exerciseId: string, opts: Options = {}) {
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const run = useRef<Run | null>(null)
+  const [status, setStatus] = useState<'idle' | 'loading' | 'running'>('idle')
+  const [error, setError] = useState('')
+  const [live, setLive] = useState<Live>(EMPTY)
+  const [facing, setFacing] = useState<'user' | 'environment'>('user')
+  const [cameras, setCameras] = useState(0)
+  const [speak, setSpeak] = useState(speakPref)
+  const optsRef = useRef(opts)
+  optsRef.current = opts
+  const speakRef = useRef(speak)
+  speakRef.current = speak
+
+  // A new exercise gets a fresh counter; the camera stays on.
+  useEffect(() => {
+    if (run.current) run.current.counter = counterFor(exerciseId)
+    setLive(EMPTY)
+  }, [exerciseId])
+
+  const stopAll = useCallback(() => {
+    const r = run.current
+    if (!r) return
+    run.current = null
+    cancelAnimationFrame(r.raf)
+    r.stream.getTracks().forEach((t) => t.stop())
+    r.lm.close()
+    setStatus('idle')
+  }, [])
+  useEffect(() => stopAll, [stopAll]) // release the camera when leaving
+  useEffect(() => {
+    navigator.mediaDevices?.enumerateDevices?.().then((d) => setCameras(d.filter((x) => x.kind === 'videoinput').length)).catch(() => {})
+  }, [])
+
+  const open = (f: 'user' | 'environment') =>
+    navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: f }, audio: false })
+
+  async function start() {
+    if (run.current) return
+    setError('')
+    const c = document.createElement('canvas')
+    if (!(c.getContext('webgl2') || c.getContext('webgl'))) return setError(NO_WEBGL)
+    setStatus('loading')
+    try {
+      const [lm, stream] = await Promise.all([createLandmarker(), open(facing)])
+      const video = videoRef.current!
+      video.srcObject = stream
+      await video.play()
+      navigator.mediaDevices.enumerateDevices?.().then((d) => setCameras(d.filter((x) => x.kind === 'videoinput').length)).catch(() => {})
+      const now = performance.now()
+      run.current = { stream, lm, raf: 0, lastFrame: 0, counter: counterFor(exerciseId), shownCue: '', shownUntil: 0, frames: 0, fpsSince: now, fps: 0, lastHoldSay: 0, paused: false }
+      setLive(EMPTY)
+      setStatus('running')
+      run.current.raf = requestAnimationFrame(loop)
+    } catch (e) {
+      setStatus('idle')
+      setError(
+        e instanceof DOMException && e.name === 'NotAllowedError'
+          ? 'Camera permission was denied. Allow camera access in your browser settings and try again.'
+          : e instanceof DOMException && e.name === 'NotFoundError'
+            ? 'No camera was found on this device.'
+            : e instanceof TypeError
+              ? 'Could not download the pose model. Check your internet connection (it is needed only the first time).'
+              : `Could not start the camera: ${e instanceof Error ? e.message : String(e)}`,
+      )
+    }
+  }
+
+  /** Front ↔ back camera, without stopping the coach. */
+  async function switchCamera() {
+    const next = facing === 'user' ? 'environment' : 'user'
+    setFacing(next)
+    const r = run.current
+    if (!r) return
+    try {
+      const stream = await open(next)
+      r.stream.getTracks().forEach((t) => t.stop())
+      r.stream = stream
+      videoRef.current!.srcObject = stream
+      await videoRef.current!.play()
+    } catch {
+      setFacing(facing)
+      setError('Could not switch the camera.')
+    }
+  }
+
+  /** Start counting again from zero (a new set). */
+  const resetCount = useCallback(() => {
+    if (run.current) { run.current.counter = counterFor(exerciseId); run.current.shownUntil = 0 }
+    setLive(EMPTY)
+  }, [exerciseId])
+
+  /** Stop counting during a rest (the camera stays on). */
+  const setPaused = useCallback((p: boolean) => { if (run.current) run.current.paused = p }, [])
+
+  /** The current set's numbers. */
+  const result = useCallback((): SetResult | null => {
+    const c = run.current?.counter
+    if (!c) return null
+    const reps = c.reps(), attempts = reps + c.partials(), holdSec = Math.floor(c.holdMs / 1000)
+    const formScore = c.mode === 'hold'
+      ? (c.holdMs ? Math.round((100 * (c.holdMs - c.badMs)) / c.holdMs) : undefined)
+      : attempts ? Math.round((100 * c.goodReps) / attempts) : undefined
+    return { exerciseId, reps, holdSec: c.mode === 'hold' ? holdSec : undefined, formScore, cues: [...c.cues] }
+  }, [exerciseId])
+
+  function loop(now: number) {
+    const r = run.current
+    if (!r) return
+    r.raf = requestAnimationFrame(loop)
+    if (now - r.lastFrame < FRAME_MS) return
+    const dt = r.lastFrame ? Math.min(now - r.lastFrame, 250) : 0
+    r.lastFrame = now
+    const video = videoRef.current, canvas = canvasRef.current
+    if (!video || !canvas || video.readyState < 2) return
+    let res
+    try {
+      res = r.lm.detectForVideo(video, now)
+    } catch (e) {
+      stopAll()
+      setError(`Pose tracking stopped: ${e instanceof Error ? e.message : String(e)}`)
+      return
+    }
+    canvas.width = video.videoWidth
+    canvas.height = video.videoHeight
+    const ctx = canvas.getContext('2d')!
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    r.frames++
+    if (now - r.fpsSince >= 1000) { r.fps = Math.round((r.frames * 1000) / (now - r.fpsSince)); r.frames = 0; r.fpsSince = now }
+
+    const c = r.counter
+    const image = res.landmarks[0], world = res.worldLandmarks[0]
+    let problem = '', step: ReturnType<Counter['frame']> = {}
+    if (!image || !world) problem = 'Step into the camera view'
+    else {
+      const draw = new DrawingUtils(ctx)
+      draw.drawConnectors(image, PoseLandmarker.POSE_CONNECTIONS, { color: '#22c55e', lineWidth: 3 })
+      draw.drawLandmarks(image, { color: '#ffffff', fillColor: '#16a34a', radius: 3 })
+      if (!r.paused) {
+        const holdBefore = c.holdMs
+        step = c.frame(makeBody(world, image.map((p) => p.visibility ?? 0)), world as { x: number; y: number; z: number }[], dt, now)
+        problem = step.problem ?? ''
+        if (step.cue) { r.shownCue = step.cue; r.shownUntil = now + CUE_SHOW_MS; c.cues.add(step.cue) }
+        const spk = speakRef.current
+        if (step.event) {
+          if (spk) say(step.event === 'rep' ? String(c.reps()) : 'Half rep', true)
+          optsRef.current.onEvent?.(step.event, snapshot(), step.cue)
+        } else if (spk && step.cue) say(step.cue)
+        // Holds: say the time every 10 s.
+        const s = Math.floor(c.holdMs / 1000)
+        if (spk && c.mode === 'hold' && s >= 10 && s % 10 === 0 && Math.floor(holdBefore / 1000) !== s && s !== r.lastHoldSay) { r.lastHoldSay = s; say(`${s} seconds`, true) }
+      }
+    }
+    setLive(snapshot())
+
+    function snapshot(): Live {
+      return {
+        mode: c.mode, reps: c.reps(), partials: c.partials(), holdSec: Math.floor(c.holdMs / 1000), phase: step.phase ?? 'hold',
+        cue: now < r!.shownUntil ? r!.shownCue : problem, match: step.match, ready: !!image && !problem, tracking: c.label, fps: r!.fps,
+      }
+    }
+  }
+
+  return {
+    videoRef, canvasRef, status, error, setError, live, start, stop: stopAll, switchCamera, facing, cameras, resetCount, setPaused, result,
+    speak, setSpeak: (on: boolean) => { setSpeakPref(on); setSpeak(on); if (!on && 'speechSynthesis' in window) speechSynthesis.cancel() },
+  }
+}
+export type CameraCoach = ReturnType<typeof useCameraCoach>

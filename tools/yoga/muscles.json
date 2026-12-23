@@ -1186,5 +1186,511 @@
    "glutes",
    "shoulders"
   ]
+ ],
+ "squat": [
+  [
+   "quadriceps",
+   "glutes"
+  ],
+  [
+   "hamstrings",
+   "adductors",
+   "calves",
+   "abs",
+   "lower-back"
+  ]
+ ],
+ "sumo-squat": [
+  [
+   "quadriceps",
+   "glutes",
+   "adductors"
+  ],
+  [
+   "hamstrings",
+   "calves",
+   "abs"
+  ]
+ ],
+ "lunge": [
+  [
+   "quadriceps",
+   "glutes"
+  ],
+  [
+   "hamstrings",
+   "adductors",
+   "calves",
+   "abs"
+  ]
+ ],
+ "push-up": [
+  [
+   "chest",
+   "triceps",
+   "shoulders"
+  ],
+  [
+   "abs",
+   "upper-back",
+   "glutes"
+  ]
+ ],
+ "plank": [
+  [
+   "abs"
+  ],
+  [
+   "obliques",
+   "shoulders",
+   "lower-back",
+   "glutes",
+   "quadriceps"
+  ]
+ ],
+ "side-plank": [
+  [
+   "obliques"
+  ],
+  [
+   "abs",
+   "abductors",
+   "shoulders",
+   "lower-back"
+  ]
+ ],
+ "glute-bridge": [
+  [
+   "glutes"
+  ],
+  [
+   "hamstrings",
+   "lower-back",
+   "abs"
+  ]
+ ],
+ "bicep-curl": [
+  [
+   "biceps"
+  ],
+  [
+   "forearms",
+   "shoulders"
+  ]
+ ],
+ "shoulder-press": [
+  [
+   "shoulders"
+  ],
+  [
+   "triceps",
+   "traps",
+   "abs"
+  ]
+ ],
+ "lateral-raise": [
+  [
+   "shoulders"
+  ],
+  [
+   "traps",
+   "upper-back"
+  ]
+ ],
+ "tricep-dip": [
+  [
+   "triceps"
+  ],
+  [
+   "chest",
+   "shoulders"
+  ]
+ ],
+ "jumping-jack": [
+  [
+   "calves",
+   "shoulders"
+  ],
+  [
+   "quadriceps",
+   "glutes",
+   "abductors",
+   "adductors"
+  ]
+ ],
+ "sit-up": [
+  [
+   "abs"
+  ],
+  [
+   "hip-flexors",
+   "obliques"
+  ]
+ ],
+ "good-morning": [
+  [
+   "hamstrings",
+   "glutes"
+  ],
+  [
+   "lower-back",
+   "upper-back"
+  ]
+ ],
+ "high-knees": [
+  [
+   "quadriceps",
+   "hip-flexors",
+   "calves"
+  ],
+  [
+   "abs",
+   "glutes"
+  ]
+ ],
+ "wall-sit": [
+  [
+   "quadriceps"
+  ],
+  [
+   "glutes",
+   "adductors",
+   "calves"
+  ]
+ ],
+ "calf-raise": [
+  [
+   "calves"
+  ],
+  [
+   "abs"
+  ]
+ ],
+ "chair-squat": [
+  [
+   "quadriceps",
+   "glutes"
+  ],
+  [
+   "hamstrings",
+   "abs"
+  ]
+ ],
+ "reverse-lunge": [
+  [
+   "quadriceps",
+   "glutes"
+  ],
+  [
+   "hamstrings",
+   "adductors"
+  ]
+ ],
+ "side-lunge": [
+  [
+   "adductors",
+   "quadriceps",
+   "glutes"
+  ],
+  [
+   "hamstrings"
+  ]
+ ],
+ "step-up": [
+  [
+   "quadriceps",
+   "glutes"
+  ],
+  [
+   "hamstrings",
+   "calves"
+  ]
+ ],
+ "single-leg-glute-bridge": [
+  [
+   "glutes"
+  ],
+  [
+   "hamstrings",
+   "lower-back"
+  ]
+ ],
+ "donkey-kick": [
+  [
+   "glutes"
+  ],
+  [
+   "hamstrings",
+   "abs"
+  ]
+ ],
+ "clamshell": [
+  [
+   "abductors",
+   "glutes"
+  ],
+  []
+ ],
+ "side-lying-leg-raise": [
+  [
+   "abductors",
+   "glutes"
+  ],
+  [
+   "obliques"
+  ]
+ ],
+ "goblet-squat": [
+  [
+   "quadriceps",
+   "glutes"
+  ],
+  [
+   "adductors",
+   "abs",
+   "upper-back"
+  ]
+ ],
+ "dumbbell-romanian-deadlift": [
+  [
+   "hamstrings",
+   "glutes"
+  ],
+  [
+   "lower-back",
+   "forearms"
+  ]
+ ],
+ "wall-push-up": [
+  [
+   "chest",
+   "triceps",
+   "shoulders"
+  ],
+  []
+ ],
+ "knee-push-up": [
+  [
+   "chest",
+   "triceps",
+   "shoulders"
+  ],
+  [
+   "abs"
+  ]
+ ],
+ "dumbbell-row": [
+  [
+   "upper-back"
+  ],
+  [
+   "biceps",
+   "shoulders",
+   "forearms"
+  ]
+ ],
+ "band-pull-apart": [
+  [
+   "upper-back",
+   "shoulders"
+  ],
+  [
+   "traps"
+  ]
+ ],
+ "hammer-curl": [
+  [
+   "biceps",
+   "forearms"
+  ],
+  []
+ ],
+ "overhead-tricep-extension": [
+  [
+   "triceps"
+  ],
+  [
+   "shoulders"
+  ]
+ ],
+ "front-raise": [
+  [
+   "shoulders"
+  ],
+  [
+   "chest",
+   "traps"
+  ]
+ ],
+ "superman": [
+  [
+   "lower-back",
+   "glutes"
+  ],
+  [
+   "upper-back",
+   "hamstrings"
+  ]
+ ],
+ "crunch": [
+  [
+   "abs"
+  ],
+  [
+   "obliques"
+  ]
+ ],
+ "bicycle-crunch": [
+  [
+   "obliques",
+   "abs"
+  ],
+  [
+   "hip-flexors"
+  ]
+ ],
+ "dead-bug": [
+  [
+   "abs"
+  ],
+  [
+   "hip-flexors",
+   "obliques"
+  ]
+ ],
+ "bird-dog": [
+  [
+   "lower-back",
+   "glutes",
+   "abs"
+  ],
+  [
+   "shoulders"
+  ]
+ ],
+ "mountain-climber": [
+  [
+   "abs",
+   "hip-flexors",
+   "shoulders"
+  ],
+  [
+   "quadriceps",
+   "chest"
+  ]
+ ],
+ "leg-raise": [
+  [
+   "abs",
+   "hip-flexors"
+  ],
+  []
+ ],
+ "russian-twist": [
+  [
+   "obliques",
+   "abs"
+  ],
+  []
+ ],
+ "burpee": [
+  [
+   "quadriceps",
+   "glutes",
+   "chest",
+   "shoulders"
+  ],
+  [
+   "triceps",
+   "abs",
+   "calves"
+  ]
+ ],
+ "squat-jump": [
+  [
+   "quadriceps",
+   "glutes",
+   "calves"
+  ],
+  []
+ ],
+ "butt-kicks": [
+  [
+   "hamstrings",
+   "calves"
+  ],
+  [
+   "quadriceps"
+  ]
+ ],
+ "skater-jump": [
+  [
+   "glutes",
+   "quadriceps",
+   "abductors"
+  ],
+  [
+   "calves"
+  ]
+ ],
+ "spot-marching": [
+  [
+   "hip-flexors",
+   "quadriceps",
+   "calves"
+  ],
+  []
+ ],
+ "arm-circles": [
+  [
+   "shoulders"
+  ],
+  [
+   "upper-back",
+   "traps"
+  ]
+ ],
+ "standing-quad-stretch": [
+  [
+   "quadriceps",
+   "hip-flexors"
+  ],
+  []
+ ],
+ "standing-hamstring-stretch": [
+  [
+   "hamstrings"
+  ],
+  [
+   "calves"
+  ]
+ ],
+ "kneeling-hip-flexor-stretch": [
+  [
+   "hip-flexors",
+   "quadriceps"
+  ],
+  []
+ ],
+ "doorway-chest-stretch": [
+  [
+   "chest",
+   "shoulders"
+  ],
+  []
+ ],
+ "cross-body-shoulder-stretch": [
+  [
+   "shoulders",
+   "upper-back"
+  ],
+  []
+ ],
+ "neck-side-stretch": [
+  [
+   "neck",
+   "traps"
+  ],
+  []
  ]
 }

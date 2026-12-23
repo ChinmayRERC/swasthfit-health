@@ -18,8 +18,8 @@ export default defineConfig({
             options: { cacheName: 'pose-model' },
           },
           {
-            // Yoga animations: kept after the first view, so they also work offline.
-            urlPattern: ({ url }) => url.pathname.startsWith('/yoga-poses/'),
+            // Our animations (yoga, Basics): kept after the first view, so they also work offline.
+            urlPattern: ({ url }) => /^\/(yoga-poses|exercise-poses)\//.test(url.pathname),
             handler: 'StaleWhileRevalidate',
             options: { cacheName: 'yoga-poses' },
           },

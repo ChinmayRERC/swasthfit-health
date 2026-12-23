@@ -58,7 +58,7 @@ export default function ExerciseDetail({ id, onBack, onStart, onCoach }: Props) 
         <span style={chip}>{e.category}</span>
         {!e.source && <span style={chip}>{e.difficulty}</span>}
         {e.equipment.length > 0 && <span style={chip}>{e.source && e.equipment[0] === 'none' ? 'no equipment' : e.equipment.join(', ')}</span>}
-        {e.hasFormCoach && <span style={chip}>AI coach</span>}
+        <span style={chip}>📷 {e.hasFormCoach ? 'Full form check' : 'Camera counts'}</span>
       </div>
 
       {needsLoading(id) && <p style={muted} role="status">Loading details. They need an internet connection.</p>}
@@ -78,9 +78,11 @@ export default function ExerciseDetail({ id, onBack, onStart, onCoach }: Props) 
         </div>
       </div>
 
+      <div className="big-actions" style={{ marginTop: 0 }}>
+        <button className="btn-primary" onClick={() => onCoach(e.id)}>📷 Coach me with camera</button>
+        <button className="btn-soft" onClick={() => onStart(e.name, [itemFor(e)])}>▶ Start with timer</button>
+      </div>
       <div style={{ ...row, marginBottom: 12 }}>
-        <button onClick={() => onStart(e.name, [itemFor(e)])}>▶ Start with timer</button>
-        {e.hasFormCoach && <button onClick={() => onCoach(e.id)}>📷 Practise with AI coach</button>}
         <select value={target} onChange={(ev) => setTarget(ev.target.value)} aria-label="Add to workout">
           <option value="new">New workout</option>
           {workouts.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}

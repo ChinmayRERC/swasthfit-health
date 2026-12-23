@@ -1,172 +1,257 @@
-// Routine planner (synopsis 5.2): weekly plan, custom workouts, and ready-made multi-day programs.
-import { useState } from 'react'
+// Routines (synopsis 5.2): today's plan first, a tappable week, your routines as picture cards, a picture-based
+// builder, logging a workout you did on your own, and picture "starting points" for people who don't know where to begin.
+import { useMemo, useState } from 'react'
 import type { Weekday, Workout, WorkoutItem } from '../types'
-import { findExercise, itemFor, LIBRARY, PROGRAMS, type Program } from '../lib/library'
+import { findExercise, itemFor, type Program } from '../lib/library'
 import { useRemote } from '../lib/useRemote'
-import { newId, remove, upsert, useStore } from '../lib/store'
-import { estimateMinutes, todayWeekday, WEEKDAYS } from '../lib/workout'
-import { card, chip, grid, muted, row } from './ui'
+import { newId, remove, today, upsert, useStore } from '../lib/store'
+import { estimateMinutes, kcal, todayWeekday, WEEKDAYS, workSec } from '../lib/workout'
+import ExerciseGif from './ExerciseGif'
+import ExercisePicker from './ExercisePicker'
+import Icon from './Icon'
+import LogWorkout from './LogWorkout'
+import StarterPicker, { programDays } from './StarterPicker'
+import { Stepper, Thumbs } from './RoutineBits'
+import { muted, row } from './ui'
 
-interface Props { onStart: (title: string, items: WorkoutItem[], workoutId?: string) => void }
+interface Props { onStart: (title: string, items: WorkoutItem[], workoutId?: string, camera?: boolean) => void; openLog?: boolean }
 
-const exName = (id: string) => findExercise(id)?.name ?? id
-// Which weekdays a whole program fills when added to the week.
-const programDays = (p: Program): Weekday[] => (p.days.length === 3 ? ['Mon', 'Wed', 'Fri'] : [...WEEKDAYS].slice(0, p.days.length))
+type Panel = null | { kind: 'build'; workout: Workout } | { kind: 'log'; workout?: Workout } | { kind: 'program'; program: Program }
 
-export default function RoutinePlanner({ onStart }: Props) {
+export default function RoutinePlanner({ onStart, openLog }: Props) {
   const workouts = useStore('workouts')
-  const [editing, setEditing] = useState<Workout | null>(null)
-  const [openProgram, setOpenProgram] = useState<string | null>(null)
+  const sessions = useStore('sessions')
+  const now = todayWeekday()
+  const [day, setDay] = useState<Weekday>(now)
+  const [panel, setPanel] = useState<Panel>(openLog ? { kind: 'log' } : null)
   const [msg, setMsg] = useState('')
-  const today = todayWeekday()
+  useRemote(workouts.flatMap((w) => w.items.map((i) => i.exerciseId)))
 
-  function saveProgram(p: Program, dayIndex?: number) {
-    const days = programDays(p)
-    p.days.forEach((d, i) => {
-      if ((dayIndex !== undefined && i !== dayIndex) || !d.items.length) return
-      upsert('workouts', { id: newId(), name: p.days.length > 1 ? `${p.name}: ${d.label}` : p.name, items: d.items, days: dayIndex === undefined ? [days[i]] : [] })
-    })
-    setMsg(dayIndex === undefined ? `Added "${p.name}" to your week.` : 'Saved to My workouts.')
-  }
+  const doneToday = sessions.filter((s) => s.date === today())
+  const onDay = (d: Weekday) => workouts.filter((w) => w.days?.includes(d))
+  const toggleDay = (w: Workout, d: Weekday) => upsert('workouts', { ...w, days: w.days?.includes(d) ? w.days.filter((x) => x !== d) : [...(w.days ?? []), d] })
 
-  const toggleDay = (w: Workout, d: Weekday) =>
-    upsert('workouts', { ...w, days: w.days?.includes(d) ? w.days.filter((x) => x !== d) : [...(w.days ?? []), d] })
+  if (panel?.kind === 'build') return <Builder initial={panel.workout} onDone={(m) => { setPanel(null); if (m) setMsg(m) }} />
+  if (panel?.kind === 'log') return <LogWorkout routine={panel.workout} onDone={(m) => { setPanel(null); if (m) setMsg(m) }} />
+  if (panel?.kind === 'program')
+    return <ProgramView program={panel.program} onBack={() => setPanel(null)} onStart={onStart} onSaved={(m) => { setPanel(null); setMsg(m) }} />
 
-  if (editing) return <Builder initial={editing} onDone={() => setEditing(null)} />
-
+  const planned = onDay(day)
   return (
     <div>
-      <h3>This week</h3>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 6 }}>
+      {msg && <p className="tip" role="status">{msg} <button type="button" className="btn-link" onClick={() => setMsg('')}>OK</button></p>}
+
+      {/* 1. The week: tap a day to see it. Today is selected. */}
+      <div className="week-strip" aria-label="Days of the week">
         {WEEKDAYS.map((d) => {
-          const planned = workouts.filter((w) => w.days?.includes(d))
+          const n = onDay(d).length
           return (
-            <div key={d} style={{ ...card, padding: 8, minHeight: 70, borderColor: d === today ? '#16a34a' : undefined }}>
-              <b>{d}</b>
-              {planned.length ? planned.map((w) => (
-                <button key={w.id} onClick={() => onStart(w.name, w.items, w.id)} style={{ display: 'block', fontSize: 12, marginTop: 4, width: '100%' }}>
-                  ▶ {w.name}
-                </button>
-              )) : <div style={{ ...muted, fontSize: 12 }}>Rest</div>}
-            </div>
+            <button key={d} type="button" aria-pressed={d === day} onClick={() => setDay(d)} className={d === now ? 'is-today' : ''}>
+              <span>{d === now ? 'Today' : d}</span>
+              <b>{n ? `${n}` : '–'}</b>
+              <small>{n ? (n === 1 ? 'routine' : 'routines') : 'rest'}</small>
+            </button>
           )
         })}
       </div>
 
-      <div style={{ ...row, justifyContent: 'space-between', marginTop: 20 }}>
-        <h3 style={{ margin: 0 }}>My workouts</h3>
-        <button onClick={() => setEditing({ id: newId(), name: 'My workout', items: [], days: [] })}>+ New workout</button>
-      </div>
-      {!workouts.length && <p style={muted}>No workouts yet. Build one, or add a ready-made program below.</p>}
-      <div style={{ ...grid, marginTop: 8 }}>
-        {workouts.map((w) => (
-          <div key={w.id} style={card}>
-            <b>{w.name}</b>
-            <div style={muted}>{w.items.length} exercises · ≈ {estimateMinutes(w.items)} min</div>
-            <div style={{ ...row, margin: '6px 0', gap: 4 }}>
-              {WEEKDAYS.map((d) => (
-                <label key={d} style={{ fontSize: 12 }}>
-                  <input type="checkbox" checked={!!w.days?.includes(d)} onChange={() => toggleDay(w, d)} />{d}
-                </label>
-              ))}
+      {/* 2. What's on that day, with one big start button. */}
+      <section className="card today-card">
+        <div className="section-title" style={{ marginTop: 0 }}>
+          <h2>{day === now ? "Today's plan" : `${day}'s plan`}</h2>
+          {day === now && doneToday.length > 0 && <span className="chip">✓ {doneToday.length} done today</span>}
+        </div>
+        {planned.length ? planned.map((w) => (
+          <div key={w.id} className="plan-row">
+            <Thumbs items={w.items} />
+            <div style={{ flex: 1, minWidth: 160 }}>
+              <b style={{ fontSize: 18 }}>{w.name}</b>
+              <div style={muted}>{w.items.length} exercises · ≈ {estimateMinutes(w.items)} min</div>
             </div>
             <div style={row}>
-              <button onClick={() => onStart(w.name, w.items, w.id)} disabled={!w.items.length}>▶ Start</button>
-              <button onClick={() => setEditing(w)}>Edit</button>
-              <button onClick={() => confirm(`Delete "${w.name}"?`) && remove('workouts', w.id)}>Delete</button>
+              <button type="button" className="btn-primary" onClick={() => onStart(w.name, w.items, w.id)} disabled={!w.items.length}><Icon name="play" size={16} />Start</button>
+              <button type="button" className="btn-soft" onClick={() => onStart(w.name, w.items, w.id, true)} disabled={!w.items.length} title="The camera counts your reps"><Icon name="camera" size={16} />With camera</button>
+              <button type="button" onClick={() => setPanel({ kind: 'log', workout: w })} title="Did it on your own? Log it">✓ I did it</button>
             </div>
           </div>
-        ))}
+        )) : (
+          <div>
+            <p style={{ margin: '0 0 8px' }}>{workouts.length ? 'Nothing planned. Rest, or add a routine to this day:' : 'No plan yet. Pick a starting point below, or make your own routine.'}</p>
+            {workouts.length > 0 && (
+              <div style={row}>{workouts.map((w) => <button key={w.id} type="button" className="btn-soft" onClick={() => toggleDay(w, day)}>+ {w.name}</button>)}</div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* 3. The two things people do most. */}
+      <div className="big-actions">
+        <button type="button" className="btn-primary" onClick={() => setPanel({ kind: 'build', workout: { id: newId(), name: '', items: [], days: [day] } })}><Icon name="plus" size={18} />Make my own routine</button>
+        <button type="button" className="btn-soft" onClick={() => setPanel({ kind: 'log' })}><Icon name="check" size={18} />Log a workout I did</button>
       </div>
 
-      <h3 style={{ marginTop: 20 }}>Ready-made programs</h3>
-      {msg && <p role="status">{msg}</p>}
-      <div style={{ display: 'grid', gap: 10 }}>
-        {PROGRAMS.map((p) => (
-          <div key={p.id} style={card}>
-            <div style={{ ...row, justifyContent: 'space-between' }}>
-              <div>
-                <b>{p.name}</b> <span style={chip}>{p.days.length} {p.days.length > 1 ? 'days' : 'session'}</span>
-                <div style={muted}>{p.description}</div>
-              </div>
-              <div style={row}>
-                <button onClick={() => setOpenProgram(openProgram === p.id ? null : p.id)}>{openProgram === p.id ? 'Hide' : 'View'}</button>
-                {p.days.length > 1 && <button onClick={() => saveProgram(p)}>Add to my week</button>}
-              </div>
-            </div>
-            {openProgram === p.id && p.days.map((d, i) => (
-              <div key={i} style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid rgba(127,127,127,.2)' }}>
-                <div style={{ ...row, justifyContent: 'space-between' }}>
-                  <b>{d.label}</b>
-                  {d.items.length > 0 && (
-                    <div style={row}>
-                      <span style={muted}>≈ {estimateMinutes(d.items)} min</span>
-                      <button onClick={() => onStart(`${p.name}: ${d.label}`, d.items)}>▶ Start</button>
-                      <button onClick={() => saveProgram(p, i)}>Save</button>
-                    </div>
-                  )}
+      {/* 4. Saved routines. */}
+      {workouts.length > 0 && (
+        <>
+          <div className="section-title"><h2>My routines</h2></div>
+          <div className="routine-grid">
+            {workouts.map((w) => (
+              <article key={w.id} className="card routine-card">
+                <Thumbs items={w.items} size={72} />
+                <b style={{ fontSize: 17 }}>{w.name}</b>
+                <span style={muted}>{w.items.length} exercises · ≈ {estimateMinutes(w.items)} min</span>
+                <div className="day-chips" aria-label="Days">
+                  {WEEKDAYS.map((d) => <button key={d} type="button" aria-pressed={!!w.days?.includes(d)} onClick={() => toggleDay(w, d)}>{d[0]}{d === 'Thu' || d === 'Sun' ? d[1] : ''}</button>)}
                 </div>
-                <div style={muted}>
-                  {d.items.length ? d.items.map((it) => `${exName(it.exerciseId)} ${it.sets}×${it.reps ?? `${it.holdSec}s`}`).join(' · ') : 'Rest day: walk and relax.'}
+                <div style={row}>
+                  <button type="button" className="btn-primary" onClick={() => onStart(w.name, w.items, w.id)} disabled={!w.items.length}><Icon name="play" size={16} />Start</button>
+                  <button type="button" onClick={() => setPanel({ kind: 'build', workout: w })}><Icon name="edit" size={16} />Edit</button>
+                  <button type="button" onClick={() => setPanel({ kind: 'log', workout: w })}>✓ Did it</button>
+                  <button type="button" className="btn-link" aria-label={`Delete ${w.name}`} onClick={() => confirm(`Delete "${w.name}"?`) && remove('workouts', w.id)}><Icon name="trash" size={16} /></button>
                 </div>
-              </div>
+              </article>
             ))}
           </div>
-        ))}
-      </div>
+        </>
+      )}
+
+      {/* 5. Not sure where to start? Pictures. */}
+      <StarterPicker onOpen={(p) => setPanel({ kind: 'program', program: p })} />
     </div>
   )
 }
 
-/** Create or edit a custom workout: pick exercises, sets, reps or hold time, rest and weekdays. */
-function Builder({ initial, onDone }: { initial: Workout; onDone: () => void }) {
+/** A ready-made program: pictures of each day, start any day now, or add it all to the week. */
+function ProgramView({ program: p, onBack, onStart, onSaved }: { program: Program; onBack: () => void; onStart: Props['onStart']; onSaved: (m: string) => void }) {
+  const days = programDays(p)
+  function save(only?: number) {
+    p.days.forEach((d, i) => {
+      if ((only !== undefined && i !== only) || !d.items.length) return
+      upsert('workouts', { id: newId(), name: p.days.length > 1 ? `${p.name}: ${d.label}` : p.name, items: d.items, days: only === undefined ? [days[i]] : [] })
+    })
+    onSaved(only === undefined ? `Added "${p.name}" to your week. Each day's workout is on the right day.` : 'Saved to My routines.')
+  }
+  return (
+    <div>
+      <button type="button" onClick={onBack}>← Back</button>
+      <h2 style={{ marginBottom: 4 }}>{p.name}</h2>
+      <p style={muted}>{p.description}</p>
+      <div className="big-actions">
+        <button type="button" className="btn-primary" onClick={() => save()}>{p.days.length > 1 ? 'Add the whole plan to my week' : 'Save to my routines'}</button>
+      </div>
+      {p.days.map((d, i) => (
+        <section key={i} className="card" style={{ marginBottom: 10 }}>
+          <div className="section-title" style={{ marginTop: 0 }}>
+            <div><b>{d.label}</b>{p.days.length > 1 && <span style={muted}> · {days[i]}</span>}<div style={muted}>{d.items.length ? `${d.items.length} exercises · ≈ ${estimateMinutes(d.items)} min` : 'Rest day: walk and relax.'}</div></div>
+            {d.items.length > 0 && (
+              <div style={row}>
+                <button type="button" className="btn-primary" onClick={() => onStart(`${p.name}: ${d.label}`, d.items)}><Icon name="play" size={16} />Start</button>
+                <button type="button" className="btn-soft" onClick={() => onStart(`${p.name}: ${d.label}`, d.items, undefined, true)}><Icon name="camera" size={16} />With camera</button>
+                {p.days.length > 1 && <button type="button" onClick={() => save(i)}>Save this day</button>}
+              </div>
+            )}
+          </div>
+          {d.items.length > 0 && <ItemStrip items={d.items} />}
+        </section>
+      ))}
+    </div>
+  )
+}
+
+/** A scrolling row of exercise pictures with their sets × reps. */
+function ItemStrip({ items }: { items: WorkoutItem[] }) {
+  return (
+    <div className="item-strip">
+      {items.map((it, i) => {
+        const e = findExercise(it.exerciseId)
+        return e && (
+          <figure key={i}>
+            <ExerciseGif url={e.gifUrl} name={e.name} icon={e.kind === 'yoga' ? 'yoga' : 'dumbbell'} />
+            <figcaption><b>{e.name}</b><span>{it.sets} × {it.reps ? `${it.reps}` : `${it.holdSec} s`}</span></figcaption>
+          </figure>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Make or change a routine: add exercises by picture, set sets and reps with + and −, pick days. */
+function Builder({ initial, onDone }: { initial: Workout; onDone: (msg?: string) => void }) {
   const [w, setW] = useState<Workout>(initial)
-  const [pick, setPick] = useState(LIBRARY[0].id)
+  const [adding, setAdding] = useState(!initial.items.length)
+  const weightKg = useStore('profile')?.weightKg ?? 65
   useRemote(w.items.map((i) => i.exerciseId))
   const setItem = (i: number, patch: Partial<WorkoutItem>) => setW({ ...w, items: w.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) })
-  const num = (v: string) => Math.max(0, Math.round(Number(v) || 0))
+  const move = (i: number, by: number) => {
+    const items = [...w.items], j = i + by
+    if (j < 0 || j >= items.length) return
+    ;[items[i], items[j]] = [items[j], items[i]]
+    setW({ ...w, items })
+  }
+  const ids = w.items.map((i) => i.exerciseId)
+  const kcalTotal = useMemo(() => w.items.reduce((t, it) => t + kcal(findExercise(it.exerciseId)?.met ?? 3, weightKg, it.sets * workSec(it)), 0), [w.items, weightKg])
+  const name = w.name.trim() || `My routine`
 
   return (
     <div>
-      <h3>{initial.items.length ? 'Edit workout' : 'New workout'}</h3>
-      <label>Name <input value={w.name} onChange={(e) => setW({ ...w, name: e.target.value })} /></label>
-      <div style={{ ...row, margin: '10px 0' }}>
+      <button type="button" onClick={() => onDone()}>← Back</button>
+      <h2>{initial.items.length ? 'Edit routine' : 'Make your own routine'}</h2>
+      <label style={{ display: 'grid', gap: 4, maxWidth: 420 }}>Name
+        <input value={w.name} placeholder="e.g. Morning 15 minutes" onChange={(e) => setW({ ...w, name: e.target.value })} />
+      </label>
+      <p style={{ margin: '14px 0 6px', fontWeight: 700 }}>Which days? <span style={{ ...muted, fontWeight: 400 }}>(optional)</span></p>
+      <div className="day-chips big">
         {WEEKDAYS.map((d) => (
-          <label key={d}>
-            <input type="checkbox" checked={!!w.days?.includes(d)}
-              onChange={() => setW({ ...w, days: w.days?.includes(d) ? w.days.filter((x) => x !== d) : [...(w.days ?? []), d] })} /> {d}
-          </label>
+          <button key={d} type="button" aria-pressed={!!w.days?.includes(d)}
+            onClick={() => setW({ ...w, days: w.days?.includes(d) ? w.days.filter((x) => x !== d) : [...(w.days ?? []), d] })}>{d}</button>
         ))}
       </div>
-      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-        <thead><tr><th align="left">Exercise</th><th>Sets</th><th>Reps</th><th>Hold (s)</th><th>Rest (s)</th><th /></tr></thead>
-        <tbody>
-          {w.items.map((it, i) => (
-            <tr key={i}>
-              <td>{exName(it.exerciseId)}</td>
-              <td><input type="number" min={1} value={it.sets} onChange={(e) => setItem(i, { sets: Math.max(1, num(e.target.value)) })} style={{ width: 56 }} aria-label="Sets" /></td>
-              <td><input type="number" min={0} value={it.reps ?? ''} onChange={(e) => setItem(i, { reps: num(e.target.value) || undefined, holdSec: undefined })} style={{ width: 56 }} aria-label="Reps" /></td>
-              <td><input type="number" min={0} value={it.holdSec ?? ''} onChange={(e) => setItem(i, { holdSec: num(e.target.value) || undefined, reps: undefined })} style={{ width: 56 }} aria-label="Hold seconds" /></td>
-              <td><input type="number" min={0} value={it.restSec} onChange={(e) => setItem(i, { restSec: num(e.target.value) })} style={{ width: 56 }} aria-label="Rest seconds" /></td>
-              <td><button onClick={() => setW({ ...w, items: w.items.filter((_, j) => j !== i) })} aria-label="Remove">✕</button></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div style={{ ...row, margin: '10px 0' }}>
-        <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Exercise to add">
-          <optgroup label="Workouts">{LIBRARY.filter((e) => e.kind === 'exercise').map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</optgroup>
-          <optgroup label="Yoga">{LIBRARY.filter((e) => e.kind === 'yoga').map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</optgroup>
-        </select>
-        <button onClick={() => setW({ ...w, items: [...w.items, itemFor(findExercise(pick)!)] })}>+ Add exercise</button>
+
+      <div className="section-title"><h3>Exercises {w.items.length > 0 && <span style={muted}>· ≈ {estimateMinutes(w.items)} min · ≈ {Math.round(kcalTotal)} kcal</span>}</h3></div>
+      {!w.items.length && <p style={muted}>Tap pictures below to add exercises.</p>}
+      <ol className="build-list">
+        {w.items.map((it, i) => {
+          const e = findExercise(it.exerciseId)
+          const timed = it.holdSec !== undefined
+          return (
+            <li key={i} className="card">
+              <ExerciseGif url={e?.gifUrl} name={e?.name ?? ''} icon={e?.kind === 'yoga' ? 'yoga' : 'dumbbell'} />
+              <div className="build-body">
+                <b>{i + 1}. {e?.name ?? it.exerciseId}</b>
+                <div className="steppers">
+                  <Stepper label="sets" value={it.sets} min={1} onChange={(v) => setItem(i, { sets: v })} />
+                  {timed
+                    ? <Stepper label="seconds" value={it.holdSec!} min={5} step={5} onChange={(v) => setItem(i, { holdSec: v })} />
+                    : <Stepper label="reps" value={it.reps ?? 10} min={1} onChange={(v) => setItem(i, { reps: v })} />}
+                  <Stepper label="rest s" value={it.restSec} min={0} step={15} onChange={(v) => setItem(i, { restSec: v })} />
+                  <button type="button" className="btn-link" onClick={() => setItem(i, timed ? { reps: 10, holdSec: undefined } : { holdSec: 30, reps: undefined })}>
+                    {timed ? 'Count reps instead' : 'Time it instead'}
+                  </button>
+                </div>
+              </div>
+              <div className="build-move">
+                <button type="button" aria-label="Move up" onClick={() => move(i, -1)} disabled={!i}>↑</button>
+                <button type="button" aria-label="Move down" onClick={() => move(i, 1)} disabled={i === w.items.length - 1}>↓</button>
+                <button type="button" aria-label="Remove" onClick={() => setW({ ...w, items: w.items.filter((_, j) => j !== i) })}><Icon name="trash" size={16} /></button>
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+
+      <div className="big-actions" style={{ position: 'sticky', bottom: 8, zIndex: 2, background: 'var(--bg, #f4f6f1)', padding: '8px 0' }}>
+        <button type="button" className="btn-primary" disabled={!w.items.length}
+          onClick={() => { upsert('workouts', { ...w, name }); onDone(`Saved "${name}".${w.days?.length ? ` It's on ${w.days.join(', ')}.` : ''}`) }}>
+          <Icon name="check" size={18} />Save routine{w.items.length ? ` (${w.items.length})` : ''}
+        </button>
+        <button type="button" className="btn-soft" onClick={() => setAdding(!adding)}>{adding ? 'Hide pictures' : '+ Add exercises'}</button>
       </div>
-      <p style={muted}>To add one of the 1,500 library exercises, save this workout, then open the exercise in Library and choose this workout.</p>
-      <p style={muted}>≈ {estimateMinutes(w.items)} minutes</p>
-      <div style={row}>
-        <button disabled={!w.items.length || !w.name.trim() || w.items.some((it) => !it.reps && !it.holdSec)}
-          onClick={() => { upsert('workouts', { ...w, name: w.name.trim() }); onDone() }}>Save</button>
-        <button onClick={onDone}>Cancel</button>
-      </div>
+      {adding && (
+        <section className="card" style={{ marginTop: 8 }}>
+          <h3 style={{ marginTop: 0 }}>Tap to add <span style={muted}>(tap again to add it twice)</span></h3>
+          <ExercisePicker picked={ids} onPick={(e) => setW({ ...w, items: [...w.items, itemFor(e)] })} />
+        </section>
+      )}
     </div>
   )
 }

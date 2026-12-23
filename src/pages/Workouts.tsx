@@ -19,7 +19,7 @@ type Tab = 'library' | 'exercise' | 'yoga' | 'routines'
 type View =
   | { name: 'list' }
   | { name: 'detail'; id: string }
-  | { name: 'player'; title: string; items: WorkoutItem[]; workoutId?: string }
+  | { name: 'player'; title: string; items: WorkoutItem[]; workoutId?: string; camera?: boolean }
   | { name: 'coach'; id: string }
 
 const TABS: { id: Tab; label: string }[] = [
@@ -31,20 +31,21 @@ const TABS: { id: Tab; label: string }[] = [
 
 /** Reads a deep link into a view, or null if the link names nothing that exists. */
 function linkedView(p: URLSearchParams): View | null {
+  const camera = p.get('camera') === '1'
   const ex = p.get('exercise') ?? p.get('coach')
   if (ex && findExercise(ex)) return p.has('coach') ? { name: 'coach', id: ex } : { name: 'detail', id: ex }
   const [type, id, day] = (p.get('start') ?? '').split(':')
   if (type === 'exercise') {
     const e = findExercise(id)
-    return e ? { name: 'player', title: e.name, items: [itemFor(e)] } : null
+    return e ? { name: 'player', title: e.name, items: [itemFor(e)], camera } : null
   }
   if (type === 'program') {
     const prog = PROGRAMS.find((x) => x.id === id), d = prog?.days[Number(day) || 0]
-    return prog && d ? { name: 'player', title: `${prog.name}: ${d.label}`, items: d.items } : null
+    return prog && d ? { name: 'player', title: `${prog.name}: ${d.label}`, items: d.items, camera } : null
   }
   if (type === 'workout') {
     const w = get('workouts').find((x) => x.id === id)
-    return w?.items.length ? { name: 'player', title: w.name, items: w.items, workoutId: w.id } : null
+    return w?.items.length ? { name: 'player', title: w.name, items: w.items, workoutId: w.id, camera } : null
   }
   return null
 }
@@ -53,6 +54,7 @@ export default function Workouts({ tab: initial = 'library' }: { tab?: Tab }) {
   const [tab, setTab] = useState<Tab>(initial)
   const [params, setParams] = useSearchParams()
   const [view, setView] = useState<View>(() => linkedView(params) ?? { name: 'list' })
+  const [openLog] = useState(() => params.get('log') === '1') // from Today: "Log a workout"
   useEffect(() => setTab(initial), [initial]) // /workouts ↔ /yoga ↔ /routines reuse this component
   useEffect(() => {
     const v = linkedView(params)
@@ -60,7 +62,7 @@ export default function Workouts({ tab: initial = 'library' }: { tab?: Tab }) {
     if (params.size) setParams({}, { replace: true }) // consume the link so in-page navigation is not overridden
   }, [params, setParams])
   const back = () => setView({ name: 'list' })
-  const start = (title: string, items: WorkoutItem[], workoutId?: string) => setView({ name: 'player', title, items, workoutId })
+  const start = (title: string, items: WorkoutItem[], workoutId?: string, camera?: boolean) => setView({ name: 'player', title, items, workoutId, camera })
 
   if (view.name === 'player') return <div style={page}><WorkoutPlayer {...view} onExit={back} /></div>
   if (view.name === 'coach')
@@ -85,7 +87,7 @@ export default function Workouts({ tab: initial = 'library' }: { tab?: Tab }) {
               </button>
             ))}
           </div>
-          {tab === 'routines' ? <RoutinePlanner onStart={start} />
+          {tab === 'routines' ? <RoutinePlanner onStart={start} openLog={openLog} />
             : tab === 'library' ? <ExerciseLibrary onOpen={(id) => setView({ name: 'detail', id })} />
               : <ExploreList kind={tab} onOpen={(id) => setView({ name: 'detail', id })} />}
         </>
