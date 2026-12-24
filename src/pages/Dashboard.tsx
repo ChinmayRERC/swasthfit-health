@@ -90,6 +90,13 @@ export default function Dashboard() {
         </div>
       </header>
 
+      {profile.incomplete && (
+        <div className="profile-banner" role="note">
+          <p><b>Your targets are general.</b> Add your age, height, weight and goal to get targets made for you.</p>
+          <Link className="btn-primary" to="/onboarding">Add my details</Link>
+        </div>
+      )}
+
       <div className="today-grid">
         <section className="hero" aria-label="Calories today" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>

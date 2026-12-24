@@ -65,5 +65,5 @@ export const waterGoalMl = (p: Profile | null) => p?.targets?.waterMl || (p?.gen
 /** Latest logged weight, else the profile weight. */
 export function latestWeight(logs: DailyLog[], p: Profile | null): number | undefined {
   const w = [...logs].filter((l) => l.weightKg).sort((a, b) => a.date.localeCompare(b.date)).at(-1)?.weightKg
-  return w ?? p?.weightKg
+  return w ?? (p?.incomplete ? undefined : p?.weightKg) // skipped details hold a placeholder, not a real weight
 }

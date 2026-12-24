@@ -27,7 +27,7 @@ export default function Progress() {
   useRemote(sessions.filter((s) => s.date >= days[0]).flatMap((s) => s.sets.map((x) => x.exerciseId))) // names and muscles for the body map
 
   const weightKg = latestWeight(logs, profile)
-  const b = bmi(weightKg ?? 0, profile?.heightCm ?? 0)
+  const b = bmi(weightKg ?? 0, profile?.incomplete ? 0 : profile?.heightCm ?? 0)
   const who = whoMinutes(weekSessions, weightKg ?? 65)
   const strong = strengthDays(weekSessions)
   const stepGoal = profile?.targets?.steps || STEP_GOAL
