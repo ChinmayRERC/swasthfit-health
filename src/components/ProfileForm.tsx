@@ -7,9 +7,11 @@ const EQUIPMENT = ['dumbbells', 'resistance band', 'yoga mat', 'chair', 'stairs'
 const GOALS: [Goal, string][] = [['lose', 'Lose weight'], ['maintain', 'Stay healthy'], ['strength', 'Get stronger'], ['gain', 'Gain muscle']]
 const LEVELS: [Level, string][] = [['beginner', 'Beginner (little or no exercise)'], ['intermediate', 'Intermediate (exercise 2–4 days a week)'], ['advanced', 'Advanced (exercise 5+ days a week)']]
 
-interface Props { initial?: Profile | null; submitLabel: string; requireConsent?: boolean; onSave: (p: Profile) => void }
+interface Props { initial?: Profile | null; submitLabel: string; requireConsent?: boolean; onSave: (p: Profile) => void; onSkip?: () => void }
 
-export default function ProfileForm({ initial, submitLabel, requireConsent, onSave }: Props) {
+export default function ProfileForm({ initial: given, submitLabel, requireConsent, onSave, onSkip }: Props) {
+  // Skipped details hold placeholder values: show empty fields so people fill in their own.
+  const initial = given?.incomplete ? null : given
   const [units, setUnits] = useState<Profile['units']>(initial?.units ?? 'metric')
   const imp = units === 'imperial'
   const [name, setName] = useState(initial?.name ?? '')
@@ -88,7 +90,11 @@ export default function ProfileForm({ initial, submitLabel, requireConsent, onSa
         </label>
       )}
       {error && <p role="alert" style={{ color: '#dc2626' }}>{error}</p>}
-      <button disabled={!consent} style={{ padding: '10px 18px' }}>{submitLabel}</button>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        <button disabled={!consent} style={{ padding: '10px 18px' }}>{submitLabel}</button>
+        {onSkip && <button type="button" disabled={!consent} onClick={onSkip} title={consent ? undefined : 'Tick the box above first'}>Skip, fill in later</button>}
+      </div>
+      {onSkip && <p className="muted" style={{ margin: '8px 0 0', fontSize: 13 }}>If you skip, we use general targets (about 2,000 kcal, 2.6 L water, 8,000 steps) until you add your details.</p>}
     </form>
   )
 }

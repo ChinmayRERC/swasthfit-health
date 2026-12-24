@@ -21,3 +21,9 @@ export const CM_PER_IN = 2.54
 /** Weight for display in the user's units. */
 export const showWeight = (kg: number | undefined, units?: Profile['units']) =>
   kg === undefined ? '--' : units === 'imperial' ? `${Math.round(kg / KG_PER_LB)} lb` : `${Math.round(kg * 10) / 10} kg`
+
+/** Used when someone skips the details step: average adult values and general targets, marked incomplete. */
+export function placeholderProfile(): Profile {
+  const base = { name: 'Friend', age: 30, gender: 'other' as const, heightCm: 165, weightKg: 65, goal: 'maintain' as const, level: 'beginner' as const, equipment: [], units: 'metric' as const }
+  return { ...base, targets: targetsFor(base), incomplete: true }
+}

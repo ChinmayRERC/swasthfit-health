@@ -33,7 +33,7 @@ async function pull() {
   const db = supabase!
   const profile = await db.from('profiles').select('data').maybeSingle()
   if (profile.error) throw profile.error
-  if (!get('profile') && profile.data) set('profile', profile.data.data)
+  if ((!get('profile') || get('profile')?.incomplete) && profile.data) set('profile', profile.data.data)
 
   for (const key of Object.keys(LISTS) as (keyof typeof LISTS)[]) {
     const { data, error } = await db.from(LISTS[key]).select('data')

@@ -13,3 +13,11 @@ assert.equal(targetsFor({ ...base, gender: 'female', goal: 'maintain', level: 'b
 assert.equal(showWeight(72, 'imperial'), '159 lb')
 assert.equal(showWeight(undefined), '--')
 console.log('profile: all checks passed')
+
+{
+  const { placeholderProfile } = await import('./profile.ts')
+  const p = placeholderProfile()
+  assert.equal(p.incomplete, true)
+  assert.ok(p.targets.calories > 1500 && p.targets.calories < 2600, `placeholder calories ${p.targets.calories}`)
+  console.log('profile: placeholder ok')
+}

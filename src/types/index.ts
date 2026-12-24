@@ -20,6 +20,8 @@ export interface Profile {
   units: 'metric' | 'imperial'
   /** Daily targets, calculated at onboarding. */
   targets: { calories: number; waterMl: number; steps: number; sleepHours: number }
+  /** True when the user skipped the details step: general values until they fill them in. */
+  incomplete?: boolean
 }
 
 export interface Meal {
