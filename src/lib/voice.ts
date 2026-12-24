@@ -98,16 +98,28 @@ function toBase64Pcm(f: Float32Array): string {
   return btoa(s)
 }
 
+/** Phones play the coach through a loudspeaker right next to the mic, so echo cancellation can't keep up. */
+const PHONE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
+/** Loudness (RMS) of real speech over the coach on a phone; the coach's own echo stays well below it. */
+const BARGE_IN_RMS = 0.09
+
 class Player {
-  ctx = new AudioContext({ sampleRate: 24000 }) // Gemini Live speaks 24 kHz 16-bit PCM
+  // One context at the device's own rate for both playback and the mic: phones (iOS especially) drop or glitch the
+  // mic when a second context forces another rate. Gemini's 24 kHz buffers are resampled by the browser.
+  ctx = new AudioContext({ latencyHint: 'interactive' })
   private at = 0
+  /** Dropping the rest of a reply the user cut off, until the coach's turn ends. */
+  skipping = false
   /** Text mode with spoken replies off: the coach still answers (transcript), nothing is played. */
   silent = false
   private sources = new Set<AudioBufferSourceNode>()
   onIdle = () => {}
 
+  /** True while the coach's voice is coming out of the speaker (plus a short tail for room echo). */
+  get busy() { return this.sources.size > 0 || this.ctx.currentTime < this.at + 0.3 }
+
   play(b64: string) {
-    if (this.silent) return
+    if (this.silent || this.skipping) return
     const bin = atob(b64)
     const pcm = new Int16Array(bin.length / 2)
     for (let i = 0; i < pcm.length; i++) pcm[i] = (bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8)) << 16 >> 16
@@ -145,7 +157,11 @@ interface Run {
   handle?: string
   stream?: MediaStream
   mic?: AudioContext
+  node?: AudioWorkletNode
+  source?: MediaStreamAudioSourceNode
   player: Player
+  /** Google is still sending the current reply (between its first audio and turnComplete). */
+  turnOpen: boolean
   stopped: boolean
   reconnecting: boolean
   greeted: boolean
@@ -213,7 +229,7 @@ export function noteScreen(path: string) {
 }
 
 function newRun(): Run {
-  const r: Run = (run = { gen: 0, player: new Player(), stopped: false, reconnecting: false, greeted: false })
+  const r: Run = (run = { gen: 0, player: new Player(), turnOpen: false, stopped: false, reconnecting: false, greeted: false })
   r.player.onIdle = () => { if (snap.state === 'speaking') update({ state: 'listening' }) }
   void r.player.ctx.resume() // inside the user's tap, so the browser lets audio play
   lastScreen = location.pathname
@@ -222,7 +238,7 @@ function newRun(): Run {
 }
 
 async function enableMic(r: Run, live = true) {
-  r.mic = new AudioContext()
+  r.mic = r.player.ctx
   void r.mic.resume()
   r.player.silent = false
   void r.player.ctx.resume()
@@ -235,8 +251,47 @@ async function enableMic(r: Run, live = true) {
     update({ error: micError(e) })
     return
   }
+  watchMic(r)
   update({ mode: 'voice' })
   if (live) startMicStream(r)
+}
+
+/** Phones stop the mic on calls, other apps or route changes: get it back instead of going silent. */
+function watchMic(r: Run) {
+  const track = r.stream?.getAudioTracks()[0]
+  if (!track) return
+  track.onended = async () => {
+    if (r.stopped) return
+    try {
+      r.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
+      watchMic(r)
+      r.source?.disconnect()
+      if (r.node && r.mic) { r.source = r.mic.createMediaStreamSource(r.stream); r.source.connect(r.node) }
+    } catch (e) {
+      fail(r, e)
+    }
+  }
+  r.player.ctx.onstatechange = () => { if (!r.stopped && r.player.ctx.state !== 'running') void r.player.ctx.resume().catch(() => {}) }
+}
+
+/** Coming back to the app (or a call ending) leaves the audio paused on phones: resume it. */
+if (typeof document !== 'undefined')
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && run && !run.stopped) void run.player.ctx.resume().catch(() => {})
+  })
+
+function rms(f: Float32Array) {
+  let sum = 0
+  for (let i = 0; i < f.length; i++) sum += f[i] * f[i]
+  return Math.sqrt(sum / (f.length || 1))
+}
+
+/** Stop the coach mid-sentence (tap on the mic, or loud speech over it on a phone). */
+export function interruptCoach() {
+  const r = run
+  if (!r || r.stopped) return
+  r.player.skipping = r.turnOpen // drop the rest of this reply only if Google is still sending it
+  r.player.clear()
 }
 
 async function startMicStream(r: Run) {
@@ -246,10 +301,26 @@ async function startMicStream(r: Run) {
   URL.revokeObjectURL(url)
   const node = new AudioWorkletNode(r.mic, 'mic')
   const mime = `audio/pcm;rate=${r.mic.sampleRate}` // Gemini resamples when the rate is stated
+  let loud = 0
   node.port.onmessage = (e: MessageEvent<Float32Array>) => {
-    if (!snap.muted && !r.stopped && !r.reconnecting) r.session?.sendRealtimeInput({ audio: { data: toBase64Pcm(e.data), mimeType: mime } })
+    if (snap.muted || r.stopped || r.reconnecting) return
+    // On a phone, hold the mic back while the coach talks so it doesn't hear (and interrupt) itself.
+    // Speaking up over it for ~0.3 s still cuts in.
+    if (PHONE && r.player.busy && !r.player.silent) {
+      loud = rms(e.data) > BARGE_IN_RMS ? loud + 1 : 0
+      if (loud < 3) return
+      interruptCoach()
+    }
+    loud = 0
+    r.session?.sendRealtimeInput({ audio: { data: toBase64Pcm(e.data), mimeType: mime } })
   }
-  r.mic.createMediaStreamSource(r.stream).connect(node)
+  r.node = node
+  r.source = r.mic.createMediaStreamSource(r.stream)
+  r.source.connect(node)
+  // Keep the worklet pulling audio on every browser (some only run nodes that reach the speakers); no sound comes out.
+  const hush = r.mic.createGain()
+  hush.gain.value = 0
+  node.connect(hush).connect(r.mic.destination)
 }
 
 function greet(r: Run) {
@@ -324,10 +395,12 @@ function onMessage(r: Run, m: LiveServerMessage) {
   if (m.goAway) { void reconnect(r, 'session time limit'); return } // Google is about to close: move over early
   const c = m.serverContent
   if (c?.interrupted) r.player.clear()
+  if (c?.modelTurn?.parts?.length) r.turnOpen = true
+  if (c?.turnComplete || c?.interrupted) { r.turnOpen = false; r.player.skipping = false } // the cut-off reply is over
   for (const p of c?.modelTurn?.parts ?? []) {
     if (p.inlineData?.data) {
       r.player.play(p.inlineData.data)
-      if (!r.player.silent && snap.state !== 'speaking') update({ state: 'speaking' })
+      if (!r.player.silent && !r.player.skipping && snap.state !== 'speaking') update({ state: 'speaking' })
     }
   }
   if (c?.inputTranscription?.text) addLine('you', c.inputTranscription.text)
@@ -405,8 +478,9 @@ function cleanup(r: Run) {
   r.gen++
   detachCamera()
   r.stream?.getTracks().forEach((t) => t.stop())
-  r.mic?.close().catch(() => {})
-  r.player.ctx.close().catch(() => {})
+  r.source?.disconnect()
+  r.node?.port.close()
+  r.player.ctx.close().catch(() => {}) // the mic shares this context
   try { r.session?.close() } catch { /* already closed */ }
   if (run === r) run = null
 }

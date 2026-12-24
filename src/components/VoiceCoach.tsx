@@ -1,12 +1,14 @@
 // Floating SwasthFit agent (Gemini Live). Lives in the app layout so a conversation keeps going while the coach opens
 // other pages; tells the coach which screen is open after every route change.
+// Off: a "Talk to coach" button. Once connected: just a round floating mic. Tap it to stop the coach mid-sentence,
+// or to mute and unmute; the small × ends the conversation. The whole transcript is on the AI Coach page.
 import { useEffect, useSyncExternalStore } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Icon from './Icon'
 import { useSession } from '../lib/supabase'
-import { noteScreen, setVoiceNavigator, startVoice, stopVoice, subscribeVoice, toggleMute, voiceSnapshot } from '../lib/voice'
+import { interruptCoach, noteScreen, setVoiceNavigator, startVoice, stopVoice, subscribeVoice, toggleMute, voiceSnapshot } from '../lib/voice'
 
-const LABEL = { off: '', connecting: 'Connecting…', listening: 'Listening', speaking: 'Speaking', reconnecting: 'Reconnecting…', error: 'Stopped' }
+const STATUS = { off: '', connecting: 'Connecting…', listening: 'Listening', speaking: 'Speaking · tap to stop', reconnecting: 'Reconnecting…', error: 'Stopped' }
 
 export default function VoiceCoach() {
   const navigate = useNavigate()
@@ -22,34 +24,44 @@ export default function VoiceCoach() {
         <Icon name="mic" /> <span>Sign in to talk</span>
       </button>
     )
-  const live = v.state !== 'off' && v.state !== 'error'
   if (pathname === '/coach') return null // the coach page shows the whole conversation itself
 
-  if (!live && v.state !== 'error')
+  if (v.state === 'off')
     return (
       <button type="button" className="voice-fab btn-primary" onClick={startVoice} aria-label="Talk to the AI coach, hands-free">
         <Icon name="mic" /> <span>Talk to coach</span>
       </button>
     )
 
+  if (v.state === 'error')
+    return (
+      <section className="voice-panel card" role="alert">
+        <header style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span className="voice-dot error" aria-hidden />
+          <b style={{ flex: 1 }}>Coach stopped</b>
+          <button type="button" onClick={stopVoice}>Close</button>
+        </header>
+        {v.error && <p style={{ color: '#dc2626', margin: 0 }}>{v.error}</p>}
+        <button type="button" className="btn-primary" onClick={startVoice}>Try again</button>
+      </section>
+    )
+
+  const textOnly = v.mode !== 'voice'
+  const status = v.muted && !textOnly && v.state !== 'speaking' ? 'Muted · tap to talk' : STATUS[v.state]
+  const tap = () => {
+    if (v.state === 'speaking') interruptCoach()
+    else if (!textOnly && (v.state === 'listening' || v.muted)) toggleMute()
+    else if (textOnly) void startVoice()
+  }
+  const label = v.state === 'speaking' ? 'Stop the coach talking' : textOnly ? 'Talk to the coach' : v.muted ? 'Unmute microphone' : 'Mute microphone'
+
   return (
-    <section className="voice-panel card" aria-label="Voice coach" aria-live="polite">
-      <header style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span className={`voice-dot ${v.state}`} aria-hidden />
-        <b style={{ flex: 1 }}>{v.muted && live ? 'Muted' : LABEL[v.state]}{v.camera && ' · camera'}</b>
-        {live && v.mode === 'voice' && (
-          <button type="button" onClick={toggleMute} aria-pressed={v.muted} aria-label={v.muted ? 'Unmute microphone' : 'Mute microphone'} style={{ width: 44, padding: 0 }}>
-            <Icon name={v.muted ? 'pause' : 'mic'} />
-          </button>
-        )}
-        <button type="button" onClick={stopVoice} style={{ fontWeight: 700 }}>{live ? 'End' : 'Close'}</button>
-      </header>
-      {v.lines.slice(-6).map((l, i) => (
-        <p key={i} className={`voice-line ${l.who}`}>{l.text}</p>
-      ))}
-      {v.state === 'listening' && !v.lines.length && <p className="muted" style={{ margin: 0 }}>Say “log 2 idli for breakfast” or “how much water today?”</p>}
-      {v.error && <p role="alert" style={{ color: '#dc2626', margin: 0 }}>{v.error}</p>}
-      {v.state === 'error' && <button type="button" className="btn-primary" onClick={startVoice}>Try again</button>}
-    </section>
+    <div className="voice-float" aria-live="polite">
+      <span className="voice-status">{status}{v.camera && ' · camera on'}</span>
+      <button type="button" className={`voice-mic ${v.muted && !textOnly && v.state !== 'speaking' ? 'muted' : v.state}`} onClick={tap} aria-label={label} aria-pressed={v.muted || undefined}>
+        <Icon name={v.state === 'speaking' ? 'pause' : 'mic'} size={26} />
+      </button>
+      <button type="button" className="voice-end" onClick={stopVoice} aria-label="End the conversation with the coach">×</button>
+    </div>
   )
 }
