@@ -6,6 +6,7 @@ import { useRemote } from '../lib/useRemote'
 import { newId, today, upsert, useStore } from '../lib/store'
 import { kcal } from '../lib/workout'
 import { setWorkoutControls } from '../lib/agentTools'
+import { clearActive, saveActive, type ActiveWorkout } from '../lib/activeWorkout'
 import ExerciseGif from './ExerciseGif'
 import CoachView from './CoachView'
 import Icon from './Icon'
@@ -15,26 +16,37 @@ import { card, muted, row } from './ui'
 type Phase = 'work' | 'rest' | 'done'
 type DoneSet = Session['sets'][number] & { activeSec: number }
 
-interface Props { title: string; items: WorkoutItem[]; workoutId?: string; onExit: () => void; /** Start with the camera counting. */ camera?: boolean }
+interface Props {
+  title: string; items: WorkoutItem[]; workoutId?: string; onExit: () => void
+  /** Start with the camera counting. */ camera?: boolean
+  /** Carry on a workout that was interrupted (refresh, app closed). */ resume?: ActiveWorkout
+}
 
-export default function WorkoutPlayer({ title, items, workoutId, onExit, camera = false }: Props) {
+export default function WorkoutPlayer({ title, items, workoutId, onExit, camera = false, resume }: Props) {
   const weightKg = useStore('profile')?.weightKg ?? 65
-  const [idx, setIdx] = useState(0)
-  const [set, setSet] = useState(1)
+  const [idx, setIdx] = useState(resume?.idx ?? 0)
+  const [set, setSet] = useState(resume?.set ?? 1)
   const [phase, setPhase] = useState<Phase>('work')
   const [holding, setHolding] = useState(false)
   const [now, setNow] = useState(Date.now())
   const [saved, setSaved] = useState('')
-  const startedAt = useRef(new Date())
+  const startedAt = useRef(resume ? new Date(resume.startedAt) : new Date())
   const phaseStart = useRef(Date.now())
-  const done = useRef<DoneSet[]>([])
+  const done = useRef<DoneSet[]>(resume?.done ?? [])
+  // Pause freezes every timer: elapsed time is measured up to the moment of pausing.
+  const [pausedAt, setPausedAt] = useState<number | null>(null)
+
+  // Save progress after every change of set, so a refresh can pick up here.
+  useEffect(() => {
+    if (phase !== 'done') saveActive({ title, items, workoutId, idx, set, startedAt: startedAt.current.toISOString(), done: done.current })
+  }, [idx, set, phase])
 
   useRemote(items.map((i) => i.exerciseId))
   const item = items[idx]
   const ex = item && findExercise(item.exerciseId)
   const perSide = !!ex?.rx.perSide
   const holdTotal = (item?.holdSec ?? 0) * (perSide ? 2 : 1)
-  const elapsed = (now - phaseStart.current) / 1000
+  const elapsed = ((pausedAt ?? now) - phaseStart.current) / 1000
 
   // Camera mode: the camera counts reps and times holds, and the set ends by itself at the target.
   const [useCam, setUseCam] = useState(camera)
@@ -43,8 +55,10 @@ export default function WorkoutPlayer({ title, items, workoutId, onExit, camera 
   useEffect(() => { if (useCam && coach.status === 'idle' && phase !== 'done') void coach.start() }, [useCam])
   useEffect(() => {
     if (!camOn) return
-    if (phase === 'work') { coach.resetCount(); coach.setPaused(false) } else coach.setPaused(true)
-  }, [phase, idx, set, camOn])
+    if (phase === 'work' && pausedAt === null) coach.setPaused(false)
+    else coach.setPaused(true)
+  }, [phase, idx, set, camOn, pausedAt])
+  useEffect(() => { if (camOn && phase === 'work') coach.resetCount() }, [phase, idx, set, camOn])
   const reached = camOn && phase === 'work' && ((item?.reps && coach.live.reps >= item.reps) || (item?.holdSec && coach.live.holdSec >= holdTotal))
   const doneKey = useRef('')
   useEffect(() => {
@@ -61,6 +75,7 @@ export default function WorkoutPlayer({ title, items, workoutId, onExit, camera 
 
   // Auto-advance when a hold or a rest finishes.
   useEffect(() => {
+    if (pausedAt !== null) return
     if (phase === 'work' && holding && elapsed >= holdTotal) finishSet()
     else if (phase === 'rest' && elapsed >= item.restSec) next()
   })
@@ -76,14 +91,27 @@ export default function WorkoutPlayer({ title, items, workoutId, onExit, camera 
     doneSet: () => { if (phase === 'work') finishSet() },
     skip: () => { if (phase !== 'done') next() },
     finish: () => { if (phase !== 'done') finish() },
-    exit: onExit,
+    exit: () => { clearActive(); onExit() },
   }
   useEffect(() => {
     setWorkoutControls({ status: () => api.current.status(), doneSet: () => api.current.doneSet(), skip: () => api.current.skip(), finish: () => api.current.finish(), exit: () => api.current.exit() })
     return () => setWorkoutControls(null)
   }, [])
 
+  function togglePause() {
+    if (pausedAt === null) return setPausedAt(Date.now())
+    phaseStart.current += Date.now() - pausedAt // the paused time doesn't count
+    setPausedAt(null)
+  }
+
+  function exit() {
+    if (done.current.length && !confirm(`Leave without saving? The ${done.current.length} set${done.current.length > 1 ? 's' : ''} you finished will not be recorded.`)) return
+    clearActive()
+    onExit()
+  }
+
   function begin(p: Phase) {
+    setPausedAt(null)
     phaseStart.current = Date.now()
     setNow(Date.now())
     setPhase(p)
@@ -115,6 +143,7 @@ export default function WorkoutPlayer({ title, items, workoutId, onExit, camera 
 
   function finish() {
     setPhase('done')
+    clearActive()
     coach.stop()
     const sets = done.current
     if (!sets.length) return setSaved('No sets completed, so nothing was saved.')
@@ -148,8 +177,12 @@ export default function WorkoutPlayer({ title, items, workoutId, onExit, camera 
     <section>
       <div style={{ ...row, justifyContent: 'space-between' }}>
         <h2 style={{ margin: 0 }}>{title}</h2>
-        <button onClick={finish}>Finish and save</button>
+        <div style={row}>
+          {<button type="button" onClick={togglePause} aria-pressed={pausedAt !== null}>{pausedAt === null ? '⏸ Pause' : '▶ Resume'}</button>}
+          <button onClick={finish}>Finish and save</button>
+        </div>
       </div>
+      {pausedAt !== null && <p role="status" style={{ ...card, textAlign: 'center', fontWeight: 600 }}>Paused. Timers are stopped; tap Resume when you're ready.</p>}
       <p style={muted}>Exercise {idx + 1} of {items.length}</p>
       <progress value={idx} max={items.length} style={{ width: '100%' }} />
       <div style={{ ...row, margin: '10px 0' }}>
@@ -201,7 +234,7 @@ export default function WorkoutPlayer({ title, items, workoutId, onExit, camera 
           </details>
         </div>
       )}
-      <button onClick={onExit} style={{ marginTop: 12 }}>Exit without saving</button>
+      <button onClick={exit} style={{ marginTop: 12 }}>Exit without saving</button>
     </section>
   )
 }

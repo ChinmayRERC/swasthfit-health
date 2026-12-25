@@ -23,12 +23,20 @@ Tests added: `src/lib/sync.test.ts` uses a fake Supabase to check merging, tombs
 - **Missing configuration:** without Supabase env values the app runs offline, and cloud features say they are not configured.
 - **Disclaimers:** there's a medical disclaimer page, onboarding consent, and safety notes on advanced poses.
 
+## Round 2 (branch `chinmay/hardening-2`)
+| # | Problem | Fix |
+|---|---|---|
+| 8 | A workout in progress was lost on refresh, could not be paused, and "Exit without saving" threw away finished sets without asking | Progress is saved after every set (`src/lib/activeWorkout.ts`, this device only, offered for 12 hours). Workouts page shows "Unfinished workout: Resume / Discard". Pause stops every timer. Exit asks first when sets would be lost. |
+| 9 | Export but no import | Profile → Import data merges an export file through the store (same id replaced, new added, junk skipped, changes sync). The profile is replaced only if you say so. |
+| 10 | AI functions had no per-user limit and accepted calls from any website | Daily limits per user and function (`ai_usage` table + `ai_count()` in migration `20261225000000_ai_usage.sql`): coach 200, form check 120, food photo 60, voice sessions 40. CORS allow-list: the live site, its Vercel previews, the Android app and localhost (more via the `ALLOWED_ORIGINS` secret). Unexpected errors return a plain message without request details. If the migration isn't applied yet, functions log a warning and don't limit. |
+| 11 | The camera stayed on in the background | Counting pauses when the app is hidden; the camera turns off after a minute away, with a message. |
+| 12 | Offline and install gaps | Any page opens offline (navigation fallback), old caches are cleaned, pose-model and animation caches are capped. PNG icons (192, 512, maskable) and an Apple touch icon so Android/iOS install shows a proper icon. |
+| 13 | Deletion records grew forever | Records older than 90 days that have already reached the cloud are forgotten on the device; the cloud keeps its copy. |
+| 14 | The AI coach described the app wrongly (37 yoga poses, no exercise library) | `appContext.ts` and `_shared/app.ts` updated: ~1,500 exercises, 128 yoga practices, camera coach for any exercise, pause/resume. |
+| 15 | Motion for people who ask for less | Site-wide `prefers-reduced-motion` rule. Icon-only buttons and form fields were checked: all have labels. |
+
 ## Not done yet (recommended next, in order)
-1. **Main file:** still 668 kB. The exercise library data (1,500 entries) and the voice SDK are loaded at start because the floating voice button and Dashboard use them; load them on demand.
-2. **Active workouts:** they are lost on refresh; save the workout player's state to the store.
-3. **Edge functions:** add per-user rate limits (quota table or Supabase rate-limit). Use a CORS allow-list instead of `*`.
-4. **Old deletion markers:** they are never purged; add a cleanup after 90 days.
-5. **Data import:** export exists; add import that merges through the same sync rules.
-6. **Android:** verify the Capacitor build on a device (camera and microphone permissions in `AndroidManifest.xml`).
-7. **Accessibility:** a full pass for icon-only buttons, focus order and contrast.
-8. **Component tests:** run them in a browser (e.g. Playwright) for the main flows.
+1. **Main file:** 669 kB (199 kB gzipped). It is mostly React, React Router and the Supabase client, which are needed at start; the app's own code is about 150 kB of source. Splitting the voice engine out of the floating button would save roughly 50 kB more but touches the phone-mic fix, so it was left.
+2. **Android:** verify the Capacitor build on a device (camera and microphone permissions are in `AndroidManifest.xml`).
+3. **Component tests:** run the main flows in a browser (e.g. Playwright).
+4. **Old cloud tombstones:** rows with `data.deleted` stay in the cloud; a scheduled cleanup could remove ones older than a year.

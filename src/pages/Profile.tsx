@@ -1,11 +1,11 @@
 // Profile and settings (synopsis 5.2, 5.12): edit profile and units, sign-in and sync, export or delete data, legal pages.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Icon from '../components/Icon'
 import ProfileForm from '../components/ProfileForm'
 import SignIn from '../components/SignIn'
 import { showWeight } from '../lib/profile'
-import { clearAll, get, set, useStore } from '../lib/store'
+import { clearAll, get, importData, set, useStore } from '../lib/store'
 import { supabase, useSession } from '../lib/supabase'
 import { signOut } from '../lib/sync'
 
@@ -16,6 +16,20 @@ export default function Profile() {
   const session = useSession()
   const [editing, setEditing] = useState(false)
   const [msg, setMsg] = useState('')
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  async function importFile(file: File) {
+    if (file.size > 20_000_000) return setMsg('That file is too big to be a SwasthFit export.')
+    try {
+      const text = await file.text()
+      const hasProfile = /"profile"\s*:\s*\{/.test(text)
+      const replace = hasProfile && confirm('The file has a profile too. Replace your current profile with it? (Cancel keeps your current profile; meals, workouts and logs are imported either way.)')
+      const r = importData(text, replace)
+      setMsg(`Imported ${r.meals} meals, ${r.sessions} workout sessions, ${r.workouts} routines and ${r.logs} days of logs${r.profile ? ', and your profile' : ''}. Records already here with the same id were replaced by the file's copy.`)
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Could not import that file.')
+    }
+  }
 
   function exportData() {
     const data = Object.fromEntries((['profile', 'meals', 'workouts', 'sessions', 'logs'] as const).map((k) => [k, get(k)]))
@@ -102,6 +116,9 @@ export default function Profile() {
       <section className="card" style={{ marginTop: 12, paddingTop: 6, paddingBottom: 6 }}>
         <h2 style={{ margin: '10px 0 4px', fontSize: 16 }}>Your data</h2>
         {row('download', 'Export my data', 'Download everything as JSON', null, exportData)}
+        {row('cloud', 'Import data', 'Add a SwasthFit export file to this device', null, () => fileRef.current?.click())}
+        <input ref={fileRef} type="file" accept="application/json,.json" hidden aria-label="Choose a SwasthFit export file"
+          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f) }} />
         {row('list', 'Meal history', 'Every meal you logged', '/meals')}
         {row('shield', 'Privacy policy', null, '/privacy')}
         {row('doc', 'Medical disclaimer', null, '/disclaimer')}

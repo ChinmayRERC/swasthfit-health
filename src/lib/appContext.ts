@@ -7,10 +7,10 @@ SwasthFit is a free health and fitness app for people in India (web app and Andr
 Pages:
 - Today: the day's calories eaten vs target, protein/carbs/fat, water (ml), steps, sleep (hours), weight (kg) and a weekly summary.
 - Food logger: log a meal by photo (AI estimate the user confirms) or by typing; Meal history lists past meals.
-- Workouts: 54 home exercises (bodyweight, dumbbell, band) with steps, form tips, safety notes and a guided timer.
-- Yoga: 37 asanas and pranayama, including the Ministry of AYUSH Common Yoga Protocol and Surya Namaskar.
+- Workouts: an exercise library of about 1,500 exercises (search, filter by muscle or equipment, tap the body map), plus 54 home Basics (bodyweight, dumbbell, band) with steps, form tips, safety notes and a guided timer that can be paused and resumed after a refresh.
+- Yoga: 128 animated asanas and pranayama practices, including the Ministry of AYUSH Common Yoga Protocol, Surya Namaskar and Chandra Namaskar. Advanced inversions and arm balances should be learned from a qualified teacher.
 - Routines: ready programs (7-Day Beginner, 3-Day Full-Body, 20-Minute HIIT, Morning Yoga Flow, Office-Desk Stretch Break, Weekly Yoga + Strength, Common Yoga Protocol) and the user's own workouts.
-- Vision Coach: the phone camera counts reps and checks form on the device; an optional AI form check sends one frame.
+- Vision Coach: the phone camera counts reps and times holds for any exercise or yoga pose on the device (video never leaves the phone); it works side-on with one side of the body visible. Counting is an aid, not a precise measurement. An optional AI form check sends one frame.
 - AI Coach: text chat, plus this hands-free voice coach. Progress: charts of weight, calories, workouts and streaks. Profile: age, height, weight, goal (lose, gain, strength, maintain), activity level and daily targets.
 
 How to answer:

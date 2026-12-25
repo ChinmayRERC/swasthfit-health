@@ -186,6 +186,8 @@ interface Run {
   fps: number
   lastHoldSay: number
   paused: boolean
+  /** The app is in the background: nothing is counted until it's back. */
+  away: boolean
   lock: PersonLock
   /** Everyone found in the last frame, for tapping to choose. */
   people: Seen[]
@@ -239,6 +241,27 @@ export function useCameraCoach(exerciseId: string, opts: Options = {}) {
     setStatus('idle')
   }, [])
   useEffect(() => stopAll, [stopAll]) // release the camera when leaving
+  // In the background the camera would stay on (privacy light lit, battery used) with nobody watching:
+  // pause at once, and turn it off after a minute away.
+  useEffect(() => {
+    let off = 0
+    const onVis = () => {
+      const r = run.current
+      if (document.visibilityState === 'hidden') {
+        if (r) r.away = true
+        off = window.setTimeout(() => {
+          if (!run.current) return
+          stopAll()
+          setError('The camera was turned off while SwasthFit was in the background. Tap Start to carry on.')
+        }, 60_000)
+      } else {
+        clearTimeout(off)
+        if (r) { r.away = false; r.lastFrame = 0 }
+      }
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => { clearTimeout(off); document.removeEventListener('visibilitychange', onVis) }
+  }, [stopAll])
   useEffect(() => {
     navigator.mediaDevices?.enumerateDevices?.().then((d) => setCameras(d.filter((x) => x.kind === 'videoinput').length)).catch(() => {})
   }, [])
@@ -260,7 +283,7 @@ export function useCameraCoach(exerciseId: string, opts: Options = {}) {
       await video.play()
       navigator.mediaDevices.enumerateDevices?.().then((d) => setCameras(d.filter((x) => x.kind === 'videoinput').length)).catch(() => {})
       const now = performance.now()
-      run.current = { stream, lm, raf: 0, lastFrame: 0, counter: counterFor(exerciseId), shownCue: '', shownUntil: 0, frames: 0, fpsSince: now, fps: 0, lastHoldSay: 0, paused: false, lock: new PersonLock(), people: [], sampler: sampler(), stab: new Stabilizer(), model, detectMs: 0, detectN: 0, swapping: false }
+      run.current = { stream, lm, raf: 0, lastFrame: 0, counter: counterFor(exerciseId), shownCue: '', shownUntil: 0, frames: 0, fpsSince: now, fps: 0, lastHoldSay: 0, paused: false, away: false, lock: new PersonLock(), people: [], sampler: sampler(), stab: new Stabilizer(), model, detectMs: 0, detectN: 0, swapping: false }
       setLive(EMPTY)
       setStatus('running')
       run.current.raf = requestAnimationFrame(loop)
@@ -378,7 +401,7 @@ export function useCameraCoach(exerciseId: string, opts: Options = {}) {
       const draw = new DrawingUtils(ctx)
       draw.drawConnectors(image, PoseLandmarker.POSE_CONNECTIONS, { color: '#22c55e', lineWidth: 3 })
       draw.drawLandmarks(image, { color: '#ffffff', fillColor: '#16a34a', radius: 3 })
-      if (!r.paused) {
+      if (!r.paused && !r.away) {
         const holdBefore = c.holdMs
         const steady = r.stab.update(world as { x: number; y: number; z: number }[], image.map((p) => p.visibility ?? 0), now)
         const body = makeBody(steady.world, steady.vis, r.side)

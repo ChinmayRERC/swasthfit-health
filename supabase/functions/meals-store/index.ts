@@ -1,8 +1,8 @@
 // meals-store (synopsis 5.2): server API to list and save the signed-in user's meals.
 // Uses the caller's own token, so Row-Level Security applies (no service-role key).
-import { asUser, cors, json } from '../_shared/http.ts'
+import { asUser, cors, json, serve } from '../_shared/http.ts'
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   const me = await asUser(req)
   if (!me) return json({ error: 'Sign in required' }, 401)

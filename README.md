@@ -85,3 +85,9 @@ The browser keeps the main copy. Signed-in devices sync through Supabase, one re
 - Failed uploads are retried, and the account panel shows whether your data is synced.
 
 Details are in `src/lib/sync.ts`; the audit and next steps are in `docs/AUDIT.md`.
+
+## AI usage limits and allowed websites
+- Each signed-in user gets a daily allowance per AI function (coach 200, form check 120, food photo 60, voice sessions 40), counted in the `ai_usage` table. Change them in `supabase/functions/_shared/http.ts` (`DAILY`).
+- AI functions answer browsers only from the live site, its Vercel previews, the Android app and localhost. To allow another site, set the Edge Function secret `ALLOWED_ORIGINS` (comma-separated origins).
+- After merging: apply the migration (`supabase db push`) and redeploy the functions (`supabase functions deploy`).
+

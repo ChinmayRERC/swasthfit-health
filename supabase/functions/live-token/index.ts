@@ -1,13 +1,16 @@
 // live-token: hands out a short-lived Gemini Live token so the browser can talk to the voice coach directly
 // (audio streams browser <-> Google; it never passes through our server). The real GEMINI_API_KEY stays here.
 import { GoogleGenAI } from 'npm:@google/genai@3.11.1'
-import { asUser, cors, json } from '../_shared/http.ts'
+import { asUser, cors, json, overLimit, serve } from '../_shared/http.ts'
 import { friendly, geminiKey, LIVE } from '../_shared/gemini.ts'
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
-  if (!(await asUser(req))) return json({ error: 'Please sign in to use AI features' }, 401) // protects the Gemini quota
+  const me = await asUser(req)
+  if (!me) return json({ error: 'Please sign in to use AI features' }, 401) // protects the Gemini quota
+  const limited = await overLimit(me.db, 'live-token')
+  if (limited) return limited
   if (!geminiKey()) return json({ error: 'Voice coach is not configured (GEMINI_API_KEY missing)' }, 503)
 
   try {

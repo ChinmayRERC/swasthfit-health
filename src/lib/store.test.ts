@@ -42,3 +42,32 @@ assert.deepEqual(get('meals').map((m) => m.id), ['ok'], 'bad records and deletio
 mem.set('swasthfit:profile', '{"name":"x"}')
 assert.equal(get('profile'), null, 'profile without targets is not used')
 console.log('store: corrupt-shape checks passed')
+
+// Import merges an export file: same id replaced, new ones added, junk skipped, changes tracked for sync.
+{
+  const { importData, meta } = await import('./store.ts')
+  mem.clear()
+  upsert('meals', { ...meal, id: 'keep', name: 'Dosa' })
+  upsert('meals', { ...meal, id: 'same', name: 'Old' })
+  const file = JSON.stringify({ meals: [{ ...meal, id: 'same', name: 'New' }, { ...meal, id: 'fresh' }, 'junk'], logs: [{ date: '2026-12-01', waterMl: 1500, steps: 0, sleepHours: 7 }, { date: 'bad' }], profile: { name: 'x', targets: {} } })
+  const r = importData(file)
+  assert.deepEqual(r, { meals: 2, workouts: 0, sessions: 0, logs: 1, profile: false })
+  assert.deepEqual(get('meals').map((m) => `${m.id}:${m.name}`).sort(), ['fresh:Idli', 'keep:Dosa', 'same:New'])
+  assert.equal(getLog('2026-12-01').waterMl, 1500)
+  assert.ok(meta().dirty.meals?.includes('fresh'), 'imported records will sync')
+  assert.equal(importData(file, true).profile, false, 'a profile without targets never replaces yours')
+  assert.throws(() => importData('{nope'), /not valid JSON/)
+  assert.throws(() => importData('{"hello":1}'), /not a SwasthFit export/)
+  console.log('store: import checks passed')
+}
+
+// Old deletion records are forgotten once uploaded; ones not yet uploaded are kept.
+{
+  const { forgetOldDeletions } = await import('./store.ts')
+  const day = 86_400_000, now = 200 * day
+  const m = { stamps: { meals: { a: 1, b: 1, c: now } }, dirty: { meals: ['b'] }, deleted: { meals: { a: 1, b: 1, c: now } } }
+  forgetOldDeletions(m, now)
+  assert.deepEqual(Object.keys(m.deleted.meals).sort(), ['b', 'c'], 'old+uploaded forgotten, pending and recent kept')
+  assert.equal(m.stamps.meals.a, undefined)
+  console.log('store: old-deletion checks passed')
+}

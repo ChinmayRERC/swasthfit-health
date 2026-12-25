@@ -7,6 +7,7 @@ import { useSearchParams } from 'react-router-dom'
 import type { WorkoutItem } from '../types'
 import { findExercise, itemFor, PROGRAMS } from '../lib/library'
 import { get } from '../lib/store'
+import { clearActive, loadActive, type ActiveWorkout } from '../lib/activeWorkout'
 import ExerciseDetail from '../components/ExerciseDetail'
 import ExerciseLibrary from '../components/ExerciseLibrary'
 import ExploreList from '../components/ExploreList'
@@ -19,7 +20,7 @@ type Tab = 'library' | 'exercise' | 'yoga' | 'routines'
 type View =
   | { name: 'list' }
   | { name: 'detail'; id: string }
-  | { name: 'player'; title: string; items: WorkoutItem[]; workoutId?: string; camera?: boolean }
+  | { name: 'player'; title: string; items: WorkoutItem[]; workoutId?: string; camera?: boolean; resume?: ActiveWorkout }
   | { name: 'coach'; id: string }
 
 const TABS: { id: Tab; label: string }[] = [
@@ -61,10 +62,21 @@ export default function Workouts({ tab: initial = 'library' }: { tab?: Tab }) {
     if (v) setView(v)
     if (params.size) setParams({}, { replace: true }) // consume the link so in-page navigation is not overridden
   }, [params, setParams])
+  // A workout interrupted by a refresh or the app closing can be picked up again.
+  const [interrupted, setInterrupted] = useState(() => (view.name === 'player' ? null : loadActive()))
   const back = () => setView({ name: 'list' })
   const start = (title: string, items: WorkoutItem[], workoutId?: string, camera?: boolean) => setView({ name: 'player', title, items, workoutId, camera })
 
   if (view.name === 'player') return <div style={page}><WorkoutPlayer {...view} onExit={back} /></div>
+  const resumeBanner = interrupted && (
+    <div role="region" aria-label="Unfinished workout" className="resume-banner">
+      <span><b>Unfinished workout:</b> {interrupted.title} ({interrupted.done.length} set{interrupted.done.length === 1 ? '' : 's'} done)</span>
+      <span style={{ display: 'flex', gap: 8 }}>
+        <button type="button" className="btn-primary" onClick={() => { setInterrupted(null); setView({ name: 'player', title: interrupted.title, items: interrupted.items, workoutId: interrupted.workoutId, resume: interrupted }) }}>Resume</button>
+        <button type="button" onClick={() => { if (confirm('Discard this unfinished workout? Its sets will not be saved.')) { clearActive(); setInterrupted(null) } }}>Discard</button>
+      </span>
+    </div>
+  )
   if (view.name === 'coach')
     return (
       <div style={page}>
@@ -75,6 +87,7 @@ export default function Workouts({ tab: initial = 'library' }: { tab?: Tab }) {
 
   return (
     <div style={page}>
+      {resumeBanner}
       {view.name === 'detail' ? (
         <ExerciseDetail id={view.id} onBack={back} onStart={start} onCoach={(id) => setView({ name: 'coach', id })} />
       ) : (

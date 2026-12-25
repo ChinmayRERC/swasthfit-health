@@ -81,7 +81,19 @@ function touch(key: keyof Data, id: string, deleted = false, at = Date.now()) {
   if (!d.includes(id)) d.push(id)
   if (deleted) (m.deleted[key] ??= {})[id] = at
   else if (m.deleted[key]) delete m.deleted[key]![id]
+  forgetOldDeletions(m, at)
   saveMeta(m)
+}
+
+/** Deletion records older than 90 days that have already reached the cloud aren't needed on this device any more
+ * (the cloud keeps its own copy, so other devices still learn of the deletion). Stops the record growing forever. */
+export function forgetOldDeletions(m: Meta, now = Date.now()) {
+  const cutoff = now - 90 * 86_400_000
+  for (const key of Object.keys(m.deleted) as (keyof Data)[]) {
+    for (const [id, when] of Object.entries(m.deleted[key] ?? {})) {
+      if (when < cutoff && !m.dirty[key]?.includes(id)) { delete m.deleted[key]![id]; delete m.stamps[key]?.[id] }
+    }
+  }
 }
 
 /** Raw write with no change tracking (used by sync when it applies cloud data). Returns false if not saved. */
@@ -152,3 +164,27 @@ export function useStore<K extends keyof Data>(key: K): Data[K] {
   }, snapshot)
   return raw === null ? defaults[key] : get(key)
 }
+
+/**
+ * Merge a file made by "Export my data" into this device. Records with the same id (or date, for day logs) are
+ * replaced by the file's copy; everything else is kept. Bad records are skipped. Each change is tracked like a
+ * normal edit, so it syncs if you're signed in. The profile is replaced only if replaceProfile is true.
+ */
+export function importData(json: string, replaceProfile = false): { meals: number; workouts: number; sessions: number; logs: number; profile: boolean } {
+  let raw: unknown
+  try { raw = JSON.parse(json) } catch { throw new Error('This file is not a SwasthFit export (it is not valid JSON).') }
+  if (!isObj(raw) || !['meals', 'workouts', 'sessions', 'logs', 'profile'].some((k) => k in raw)) throw new Error('This file is not a SwasthFit export.')
+  const out = { meals: 0, workouts: 0, sessions: 0, logs: 0, profile: false }
+  for (const key of ['meals', 'workouts', 'sessions'] as const) {
+    for (const item of clean(key, raw[key]) ?? []) if (upsert(key, item as never)) out[key]++
+  }
+  for (const log of clean('logs', raw.logs) ?? []) {
+    const { date, ...rest } = log
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) { updateLog(rest, date); out.logs++ }
+  }
+  const profile = clean('profile', raw.profile)
+  // Only a complete profile replaces yours (a broken one would leave the app without targets).
+  if (replaceProfile && profile && typeof profile.targets?.calories === 'number' && typeof profile.name === 'string') out.profile = set('profile', profile)
+  return out
+}
+

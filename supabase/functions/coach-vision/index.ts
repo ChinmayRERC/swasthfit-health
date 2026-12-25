@@ -1,15 +1,18 @@
 // coach-vision (synopsis 5.4): optional AI form check. The user taps a button and ONE frame is sent to
 // Google Gemini Flash, which returns a single coaching cue. Nothing is stored.
-import { asUser, cors, json } from '../_shared/http.ts'
+import { asUser, cors, json, overLimit, serve } from '../_shared/http.ts'
 import { friendly, generate, geminiKey, imagePart } from '../_shared/gemini.ts'
 import { APP_CONTEXT } from '../_shared/app.ts'
 
 const MAX_IMAGE_CHARS = 2_000_000 // one camera frame as JPEG is far smaller
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
-  if (!(await asUser(req))) return json({ error: 'Please sign in to use AI features' }, 401) // protects the Gemini quota
+  const me = await asUser(req)
+  if (!me) return json({ error: 'Please sign in to use AI features' }, 401) // protects the Gemini quota
+  const limited = await overLimit(me.db, 'coach-vision')
+  if (limited) return limited
 
   const { image, exercise } = await req.json().catch(() => ({}))
   if (typeof image !== 'string' || !image.startsWith('data:image/')) return json({ error: 'image data URL is required' }, 400)
