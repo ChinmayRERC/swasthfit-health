@@ -14,33 +14,104 @@ export interface Data {
 const defaults: Data = { profile: null, meals: [], workouts: [], sessions: [], logs: [] }
 const PREFIX = 'swasthfit:'
 const EVENT = 'swasthfit:change'
+/** Fired (detail: message) when the browser refuses to save: storage full, or disabled in private mode. */
+export const STORAGE_ERROR = 'swasthfit:storage-error'
+
+type Rec = Record<string, unknown>
+const isObj = (x: unknown): x is Rec => typeof x === 'object' && x !== null && !Array.isArray(x)
+/** Drops records that can't be used (old or hand-edited data), instead of crashing the page that reads them. */
+function clean<K extends keyof Data>(key: K, value: unknown): Data[K] | undefined {
+  if (key === 'profile') return (value === null || (isObj(value) && isObj(value.targets)) ? value : undefined) as Data[K] | undefined
+  if (!Array.isArray(value)) return undefined
+  const idKey = key === 'logs' ? 'date' : 'id'
+  return value.filter((x) => isObj(x) && typeof x[idKey] === 'string' && !x.deleted) as Data[K]
+}
 
 export function get<K extends keyof Data>(key: K): Data[K] {
-  const raw = localStorage.getItem(PREFIX + key)
+  const raw = read(PREFIX + key)
   if (raw === null) return defaults[key]
   try {
-    return JSON.parse(raw) as Data[K]
-  } catch {
-    console.error(`swasthfit: corrupt data for "${key}", using default`)
-    return defaults[key]
+    const v = clean(key, JSON.parse(raw))
+    if (v !== undefined) return v
+  } catch { /* fall through */ }
+  console.error(`swasthfit: corrupt data for "${key}", using default`)
+  return defaults[key]
+}
+
+function read(k: string): string | null {
+  try { return localStorage.getItem(k) } catch { return null } // storage disabled (some private modes)
+}
+function write(k: string, v: string): boolean {
+  try {
+    localStorage.setItem(k, v)
+    return true
+  } catch (e) {
+    const full = e instanceof DOMException && (e.name === 'QuotaExceededError' || e.code === 22)
+    const msg = full ? 'Your device storage is full, so this was not saved. Export your data from Profile, then free up some space.'
+      : 'This browser is not letting SwasthFit save data (private mode?). Changes will be lost when you close the app.'
+    console.error('swasthfit: save failed', e)
+    window.dispatchEvent(new CustomEvent(STORAGE_ERROR, { detail: msg }))
+    return false
   }
 }
 
-export function set<K extends keyof Data>(key: K, value: Data[K]): void {
-  localStorage.setItem(PREFIX + key, JSON.stringify(value)) // throws if storage is full
-  window.dispatchEvent(new CustomEvent(EVENT, { detail: key }))
+// ---- change tracking for cloud sync ----
+// Every local change stamps the record with a time and marks it dirty until sync uploads it. Deleted list items
+// leave a tombstone so the deletion reaches the cloud and other devices instead of the item coming back.
+export interface Meta {
+  /** Signed-in account this device's data belongs to; undefined for data made before signing in. */
+  owner?: string
+  stamps: Partial<Record<keyof Data, Record<string, number>>>
+  dirty: Partial<Record<keyof Data, string[]>>
+  deleted: Partial<Record<keyof Data, Record<string, number>>>
+}
+const META = PREFIX + 'meta'
+export function meta(): Meta {
+  try {
+    const m = JSON.parse(read(META) ?? '{}')
+    return { owner: typeof m.owner === 'string' ? m.owner : undefined, stamps: isObj(m.stamps) ? m.stamps : {}, dirty: isObj(m.dirty) ? m.dirty : {}, deleted: isObj(m.deleted) ? m.deleted : {} }
+  } catch { return { stamps: {}, dirty: {}, deleted: {} } }
+}
+export function saveMeta(m: Meta) { write(META, JSON.stringify(m)) }
+
+function touch(key: keyof Data, id: string, deleted = false, at = Date.now()) {
+  const m = meta()
+  ;(m.stamps[key] ??= {})[id] = at
+  const d = (m.dirty[key] ??= [])
+  if (!d.includes(id)) d.push(id)
+  if (deleted) (m.deleted[key] ??= {})[id] = at
+  else if (m.deleted[key]) delete m.deleted[key]![id]
+  saveMeta(m)
+}
+
+/** Raw write with no change tracking (used by sync when it applies cloud data). Returns false if not saved. */
+export function setQuiet<K extends keyof Data>(key: K, value: Data[K]): boolean {
+  const ok = write(PREFIX + key, JSON.stringify(value))
+  if (ok) window.dispatchEvent(new CustomEvent(EVENT, { detail: key }))
+  return ok
+}
+
+/** Save a value. Only the profile is replaced as a whole; lists change through upsert, remove and updateLog. */
+export function set<K extends keyof Data>(key: K, value: Data[K]): boolean {
+  const ok = setQuiet(key, value)
+  if (ok && key === 'profile') touch('profile', 'profile')
+  return ok
 }
 
 type ListKey = 'meals' | 'workouts' | 'sessions'
 
 /** Add or replace (by id) an item in a list. */
-export function upsert<K extends ListKey>(key: K, item: Data[K][number]): void {
+export function upsert<K extends ListKey>(key: K, item: Data[K][number]): boolean {
   const list = get(key) as { id: string }[]
-  set(key, [...list.filter((x) => x.id !== item.id), item] as Data[K])
+  const ok = setQuiet(key, [...list.filter((x) => x.id !== item.id), item] as Data[K])
+  if (ok) touch(key, item.id)
+  return ok
 }
 
-export function remove(key: ListKey, id: string): void {
-  set(key, (get(key) as { id: string }[]).filter((x) => x.id !== id) as Data[typeof key])
+export function remove(key: ListKey, id: string): boolean {
+  const ok = setQuiet(key, (get(key) as { id: string }[]).filter((x) => x.id !== id) as Data[typeof key])
+  if (ok) touch(key, id, true)
+  return ok
 }
 
 /** Local date as 'YYYY-MM-DD' (not UTC, so late-night entries stay on the right day). */
@@ -54,22 +125,23 @@ export function getLog(date: DateKey = today()): DailyLog {
 
 export function updateLog(patch: Partial<Omit<DailyLog, 'date'>>, date: DateKey = today()): void {
   const next = { ...getLog(date), ...patch }
-  set('logs', [...get('logs').filter((l) => l.date !== date), next])
+  if (setQuiet('logs', [...get('logs').filter((l) => l.date !== date), next])) touch('logs', date)
 }
 
 export const newId = () => crypto.randomUUID()
 
 /** Remove all SwasthFit data from this device. */
 export function clearAll(): void {
+  try { localStorage.removeItem(META) } catch { /* storage disabled */ }
   for (const key of Object.keys(defaults)) {
-    localStorage.removeItem(PREFIX + key)
+    try { localStorage.removeItem(PREFIX + key) } catch { /* storage disabled */ }
     window.dispatchEvent(new CustomEvent(EVENT, { detail: key }))
   }
 }
 
 /** React hook: re-renders when the key changes (this tab or another tab). */
 export function useStore<K extends keyof Data>(key: K): Data[K] {
-  const snapshot = () => localStorage.getItem(PREFIX + key)
+  const snapshot = () => read(PREFIX + key)
   const raw = useSyncExternalStore((cb) => {
     window.addEventListener(EVENT, cb)
     window.addEventListener('storage', cb)

@@ -7,6 +7,7 @@ import SignIn from '../components/SignIn'
 import { showWeight } from '../lib/profile'
 import { clearAll, get, set, useStore } from '../lib/store'
 import { supabase, useSession } from '../lib/supabase'
+import { signOut } from '../lib/sync'
 
 const TABLES = ['meals', 'workouts', 'sessions', 'daily_logs', 'profiles'] as const
 
@@ -26,7 +27,7 @@ export default function Profile() {
 
   async function clearDevice() {
     if (!confirm('Remove all SwasthFit data from this device? This cannot be undone. Your cloud copy (if signed in) is kept.')) return
-    await supabase?.auth.signOut() // sign out first so the empty device does not overwrite the cloud copy
+    await signOut() // upload pending changes, then sign out so the empty device has no account attached
     clearAll()
   }
 

@@ -33,3 +33,12 @@ set('profile', null)
 
 assert.match(today(), /^\d{4}-\d{2}-\d{2}$/)
 console.log('store: all checks passed')
+
+// Wrong-shaped data (old versions, hand edits) is cleaned, not crashed on.
+mem.set('swasthfit:meals', '{"not":"a list"}')
+assert.deepEqual(get('meals'), [], 'non-list replaced by empty list')
+mem.set('swasthfit:meals', JSON.stringify([{ id: 'ok', name: 'Dal' }, null, 7, { name: 'no id' }, { id: 'gone', deleted: true }]))
+assert.deepEqual(get('meals').map((m) => m.id), ['ok'], 'bad records and deletion markers dropped')
+mem.set('swasthfit:profile', '{"name":"x"}')
+assert.equal(get('profile'), null, 'profile without targets is not used')
+console.log('store: corrupt-shape checks passed')

@@ -2,6 +2,8 @@
 // The app works fully without it; onSkip shows a "Skip for now" button (used on the welcome screen).
 import { useState } from 'react'
 import { supabase, useSession } from '../lib/supabase'
+import { signOut } from '../lib/sync'
+import SyncStatus from './SyncStatus'
 import { authEmail, checkId, checkPassword, displayId, friendlyError, isEmail, MIN_PASSWORD } from '../lib/account'
 
 type Mode = 'signin' | 'signup'
@@ -23,8 +25,8 @@ export default function SignIn({ onSkip }: { onSkip?: () => void }) {
   if (session)
     return (
       <p style={{ margin: 0 }}>
-        Signed in as <b>{displayId(session.user.email)}</b>. Your data syncs to the cloud.{' '}
-        <button type="button" onClick={() => auth.signOut()}>Sign out</button>
+        Signed in as <b>{displayId(session.user.email)}</b>. <SyncStatus />{' '}
+        <button type="button" onClick={() => void signOut()}>Sign out</button>
       </p>
     )
 

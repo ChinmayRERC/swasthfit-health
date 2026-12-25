@@ -1,18 +1,22 @@
 // App shell and routing (synopsis 5.1). New users go to onboarding first.
+import { lazy } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import AppLayout from './components/AppLayout'
 import { useStore } from './lib/store'
-import Coach from './pages/Coach'
 import Dashboard from './pages/Dashboard'
-import FoodLogger from './pages/FoodLogger'
-import { MedicalDisclaimer, PrivacyPolicy } from './pages/Legal'
-import MealHistory from './pages/MealHistory'
 import NotFound from './pages/NotFound'
 import Onboarding from './pages/Onboarding'
-import Profile from './pages/Profile'
-import Progress from './pages/Progress'
-import VisionCoach from './pages/VisionCoach'
-import Workouts from './pages/Workouts'
+
+// Heavier pages load when first opened (the exercise library, camera and AI code are large), so the app starts fast.
+const Coach = lazy(() => import('./pages/Coach'))
+const FoodLogger = lazy(() => import('./pages/FoodLogger'))
+const MealHistory = lazy(() => import('./pages/MealHistory'))
+const Profile = lazy(() => import('./pages/Profile'))
+const Progress = lazy(() => import('./pages/Progress'))
+const VisionCoach = lazy(() => import('./pages/VisionCoach'))
+const Workouts = lazy(() => import('./pages/Workouts'))
+const PrivacyPolicy = lazy(() => import('./pages/Legal').then((m) => ({ default: m.PrivacyPolicy })))
+const MedicalDisclaimer = lazy(() => import('./pages/Legal').then((m) => ({ default: m.MedicalDisclaimer })))
 
 /** Pages that need a profile (targets, weight for calories) send new users to onboarding. */
 function NeedsProfile() {

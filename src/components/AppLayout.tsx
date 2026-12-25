@@ -1,8 +1,10 @@
 
+import { Suspense } from 'react'
 import { Outlet } from 'react-router-dom'
 import Sidebar from './Sidebar'
 import BottomNavigation from './BottomNavigation'
 import VoiceCoach from './VoiceCoach'
+import StorageWarning from './StorageWarning'
 
 export default function AppLayout() {
   return (
@@ -10,7 +12,10 @@ export default function AppLayout() {
       <Sidebar />
 
       <main className="main-content">
-        <Outlet />
+        <StorageWarning />
+        <Suspense fallback={<div className="page-container" role="status" aria-live="polite"><p className="muted">Loading…</p></div>}>
+          <Outlet />
+        </Suspense>
       </main>
 
       <VoiceCoach />

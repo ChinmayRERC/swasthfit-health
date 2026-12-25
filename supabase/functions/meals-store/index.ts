@@ -10,7 +10,7 @@ Deno.serve(async (req) => {
 
   if (req.method === 'GET') {
     const { data, error } = await db.from('meals').select('data').order('updated_at', { ascending: false }).limit(200)
-    return error ? json({ error: error.message }, 500) : json({ meals: data.map((r) => r.data) })
+    return error ? json({ error: error.message }, 500) : json({ meals: data.map((r) => r.data).filter((m) => !m?.deleted) }) // skip deletion markers
   }
   if (req.method === 'POST') {
     const { meal } = await req.json().catch(() => ({}))
