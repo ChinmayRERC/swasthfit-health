@@ -10,18 +10,21 @@ export default defineConfig({
       // The pose runtime (.wasm, ~15 MB) and model (.task) are too big to precache; cache them on first use
       // so the Vision Coach works offline afterwards (synopsis 5.4).
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg}'],
+        globPatterns: ['**/*.{js,css,html,svg,png}'],
+        cleanupOutdatedCaches: true, // drop files from older versions so a stale copy can't break the app
+        navigateFallback: 'index.html', // any page opens offline
+        navigateFallbackDenylist: [/^\/(yoga-poses|exercise-poses)\//],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => /\.(wasm|task)$/.test(url.pathname),
             handler: 'CacheFirst',
-            options: { cacheName: 'pose-model' },
+            options: { cacheName: 'pose-model', expiration: { maxEntries: 6 } }, // runtime + lite and full models
           },
           {
             // Our animations (yoga, Basics): kept after the first view, so they also work offline.
             urlPattern: ({ url }) => /^\/(yoga-poses|exercise-poses)\//.test(url.pathname),
             handler: 'StaleWhileRevalidate',
-            options: { cacheName: 'yoga-poses' },
+            options: { cacheName: 'yoga-poses', expiration: { maxEntries: 250 } },
           },
         ],
       },
@@ -32,8 +35,13 @@ export default defineConfig({
         theme_color: '#16a34a',
         background_color: '#ffffff',
         display: 'standalone',
-        // shortcut: SVG icon only; add 192/512 PNG icons before the final Android/iOS build.
-        icons: [{ src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
+        start_url: '/',
+        icons: [
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }, // Android adaptive icon
+          { src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+        ],
       },
     }),
   ],

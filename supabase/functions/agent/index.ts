@@ -2,7 +2,7 @@
 // Text keeps the OpenAI-style shape (choices[0].delta.content). With `tools`, the model can also ask the app to act:
 // every event carries the raw Gemini `part`, and functionCall parts are run in the browser (src/lib/ai.ts), whose
 // results come back as the next request's `contents`.
-import { asUser, cors, json } from '../_shared/http.ts'
+import { asUser, cors, json, overLimit, serve } from '../_shared/http.ts'
 import { friendly, geminiKey, stream, type Turn } from '../_shared/gemini.ts'
 import { APP_CONTEXT } from '../_shared/app.ts'
 
@@ -26,10 +26,13 @@ function readContents(raw: unknown): Turn[] | null {
   return turns.length ? turns : null
 }
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
-  if (!(await asUser(req))) return json({ error: 'Please sign in to use AI features' }, 401) // protects the Gemini quota
+  const me = await asUser(req)
+  if (!me) return json({ error: 'Please sign in to use AI features' }, 401) // protects the Gemini quota
+  const limited = await overLimit(me.db, 'agent')
+  if (limited) return limited
 
   const body = await req.json().catch(() => ({}))
   const messages: Msg[] = Array.isArray(body.messages)

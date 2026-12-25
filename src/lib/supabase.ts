@@ -3,8 +3,8 @@ import { createClient } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
-const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
+const url = import.meta.env?.VITE_SUPABASE_URL as string | undefined
+const key = import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
 
 // Without env values the app still works fully offline; cloud features just stay off.
 export const supabase = url && key ? createClient(url, key) : null

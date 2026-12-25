@@ -1,7 +1,7 @@
 // food-recognize (synopsis 5.6): meal photo -> dish, portion, calories, macros.
 // Main model: NVIDIA Nemotron 3.5 Super VL (NVIDIA_API_KEY). If NVIDIA fails or has no key, Google Gemini answers
 // instead (GEMINI_API_KEY), so the user still gets an estimate.
-import { asUser, cors, json } from '../_shared/http.ts'
+import { asUser, cors, json, overLimit, serve } from '../_shared/http.ts'
 import { friendly, generate, geminiKey, imagePart } from '../_shared/gemini.ts'
 import { NVIDIA_VISION, nvidiaKey, visionJson } from '../_shared/nvidia.ts'
 import { APP_CONTEXT } from '../_shared/app.ts'
@@ -19,10 +19,13 @@ If the photo shows no food, reply {"error":"no food found"}.`
 
 const MAX_IMAGE_CHARS = 8_000_000 // ~6 MB image as base64
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
-  if (!(await asUser(req))) return json({ error: 'Please sign in to use AI features' }, 401) // protects the Gemini quota
+  const me = await asUser(req)
+  if (!me) return json({ error: 'Please sign in to use AI features' }, 401) // protects the Gemini quota
+  const limited = await overLimit(me.db, 'food-recognize')
+  if (limited) return limited
 
   const { image } = await req.json().catch(() => ({}))
   if (typeof image !== 'string' || !image) return json({ error: 'image (base64 or data URL) is required' }, 400)

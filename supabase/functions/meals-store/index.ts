@@ -1,8 +1,8 @@
 // meals-store (synopsis 5.2): server API to list and save the signed-in user's meals.
 // Uses the caller's own token, so Row-Level Security applies (no service-role key).
-import { asUser, cors, json } from '../_shared/http.ts'
+import { asUser, cors, json, serve } from '../_shared/http.ts'
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   const me = await asUser(req)
   if (!me) return json({ error: 'Sign in required' }, 401)
@@ -10,7 +10,7 @@ Deno.serve(async (req) => {
 
   if (req.method === 'GET') {
     const { data, error } = await db.from('meals').select('data').order('updated_at', { ascending: false }).limit(200)
-    return error ? json({ error: error.message }, 500) : json({ meals: data.map((r) => r.data) })
+    return error ? json({ error: error.message }, 500) : json({ meals: data.map((r) => r.data).filter((m) => !m?.deleted) }) // skip deletion markers
   }
   if (req.method === 'POST') {
     const { meal } = await req.json().catch(() => ({}))
