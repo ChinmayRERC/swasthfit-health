@@ -8,7 +8,8 @@ import { findRule, type ExerciseRule } from './exercises'
 import { createLandmarker } from './landmarker'
 import { findExercise } from './library'
 import { describe, patches, PersonLock, type Pt, type Seen } from './personLock'
-import { makeBody, RepCounter, type Phase } from './pose'
+import { framingHint, makeBody, RepCounter, type Phase, type Side } from './pose'
+import { Stabilizer } from './stabilize'
 import { voiceActive } from './voice'
 
 const FRAME_MS = 1000 / 15 // ~15 FPS keeps phones cool and is enough for exercise speed
@@ -52,7 +53,7 @@ interface Counter {
   goodReps: number
   cues: Set<string>
   label?: string
-  frame(body: ReturnType<typeof makeBody>, world: { x: number; y: number; z: number }[], dt: number, now: number):
+  frame(body: ReturnType<typeof makeBody>, world: { x: number; y: number; z: number }[], dt: number, now: number, image: Pt[]):
     { event?: 'rep' | 'partial'; cue?: string; problem?: string; match?: number; phase?: Phase }
 }
 
@@ -62,8 +63,9 @@ function ruleCounter(rule: ExerciseRule): Counter {
   const c: Counter = {
     mode: rule.hold ? 'hold' : 'reps', reps: () => counter?.reps ?? 0, partials: () => counter?.partials ?? 0,
     holdMs: 0, badMs: 0, goodReps: 0, cues: new Set(),
-    frame(body, _w, dt) {
-      if (!body.visible(rule.need)) return { problem: 'Step back so your whole body is visible' }
+    frame(body, _w, dt, _now, image) {
+      // One side in view is enough (a side-on camera hides the far side).
+      if (!body.seen(rule.need)) return { problem: framingHint(image, rule.need) }
       const inPose = rule.hold ? rule.hold(body) : true
       if (rule.hold && inPose) c.holdMs += dt
       let event: 'rep' | 'partial' | undefined, cue: string | undefined
@@ -92,8 +94,8 @@ function autoCounter(plan: Plan): Counter {
   let speed = 0
   const c: Counter = {
     mode: plan.mode, reps: () => reps?.reps ?? 0, partials: () => reps?.partials ?? 0, holdMs: 0, badMs: 0, goodReps: 0, cues: new Set(),
-    frame(body, world, dt, now) {
-      if (!body.visible(['shoulder', 'hip'], 0.4)) return { problem: 'Step back so your whole body is visible' }
+    frame(body, world, dt, now, image) {
+      if (!body.seen(['shoulder', 'hip'], 0.4)) return { problem: framingHint(image, ['shoulder', 'hip']) }
       const a = readAngles(body)
       if (hold) {
         speed = speed * 0.7 + motion(prev, world, dt) * 0.3
@@ -128,6 +130,12 @@ export function setupTip(exerciseId: string) {
 
 // ---- telling people apart ----
 const MAX_PEOPLE = 3
+const MODEL_KEY = 'swasthfit:poseModel'
+/** The more accurate full model, unless this phone already proved too slow for it. */
+function pickModel(): 'full' | 'lite' {
+  try { if (localStorage.getItem(MODEL_KEY) === 'lite') return 'lite' } catch { /* private mode */ }
+  return (navigator.hardwareConcurrency ?? 4) >= 4 ? 'full' : 'lite'
+}
 const SW = 64, SH = 48
 function sampler() {
   const c = document.createElement('canvas')
@@ -182,6 +190,17 @@ interface Run {
   /** Everyone found in the last frame, for tapping to choose. */
   people: Seen[]
   sampler: CanvasRenderingContext2D | null
+  /** Steadies the coached person's landmarks; reset when someone else is followed. */
+  stab: Stabilizer
+  /** The side the camera saw best last frame (kept unless the other side is clearly better). */
+  side?: Side
+  /** Hip position in the picture last frame, to notice a jump to another person. */
+  hipAt?: Pt
+  /** Pose model in use, and how long detection takes, to drop to the lighter model on slow phones. */
+  model: 'full' | 'lite'
+  detectMs: number
+  detectN: number
+  swapping: boolean
 }
 
 export interface Options {
@@ -234,13 +253,14 @@ export function useCameraCoach(exerciseId: string, opts: Options = {}) {
     if (!(c.getContext('webgl2') || c.getContext('webgl'))) return setError(NO_WEBGL)
     setStatus('loading')
     try {
-      const [lm, stream] = await Promise.all([createLandmarker(MAX_PEOPLE), open(facing)])
+      const model = pickModel()
+      const [lm, stream] = await Promise.all([createLandmarker(MAX_PEOPLE, model).catch(() => createLandmarker(MAX_PEOPLE, 'lite')), open(facing)])
       const video = videoRef.current!
       video.srcObject = stream
       await video.play()
       navigator.mediaDevices.enumerateDevices?.().then((d) => setCameras(d.filter((x) => x.kind === 'videoinput').length)).catch(() => {})
       const now = performance.now()
-      run.current = { stream, lm, raf: 0, lastFrame: 0, counter: counterFor(exerciseId), shownCue: '', shownUntil: 0, frames: 0, fpsSince: now, fps: 0, lastHoldSay: 0, paused: false, lock: new PersonLock(), people: [], sampler: sampler() }
+      run.current = { stream, lm, raf: 0, lastFrame: 0, counter: counterFor(exerciseId), shownCue: '', shownUntil: 0, frames: 0, fpsSince: now, fps: 0, lastHoldSay: 0, paused: false, lock: new PersonLock(), people: [], sampler: sampler(), stab: new Stabilizer(), model, detectMs: 0, detectN: 0, swapping: false }
       setLive(EMPTY)
       setStatus('running')
       run.current.raf = requestAnimationFrame(loop)
@@ -314,7 +334,19 @@ export function useCameraCoach(exerciseId: string, opts: Options = {}) {
     if (!video || !canvas || video.readyState < 2) return
     let res
     try {
+      const t0 = performance.now()
       res = r.lm.detectForVideo(video, now)
+      r.detectN++
+      r.detectMs = r.detectMs ? r.detectMs * 0.95 + (performance.now() - t0) * 0.05 : performance.now() - t0
+      // The full model is too slow on this phone (under ~12 frames a second): switch to the lite one, keep going.
+      if (r.model === 'full' && !r.swapping && r.detectN > 30 && r.detectMs > 80) {
+        r.swapping = true
+        createLandmarker(MAX_PEOPLE, 'lite').then((lite) => {
+          if (run.current !== r) return lite.close()
+          r.lm.close(); r.lm = lite; r.model = 'lite'; r.swapping = false; r.detectMs = 0; r.detectN = 0
+          try { localStorage.setItem(MODEL_KEY, 'lite') } catch { /* private mode */ }
+        }).catch(() => { r.swapping = false; r.model = 'lite' })
+      }
     } catch (e) {
       stopAll()
       setError(`Pose tracking stopped: ${e instanceof Error ? e.message : String(e)}`)
@@ -337,6 +369,10 @@ export function useCameraCoach(exerciseId: string, opts: Options = {}) {
     res.landmarks.forEach((p, i) => { if (i !== me) draw0.drawConnectors(p, PoseLandmarker.POSE_CONNECTIONS, { color: 'rgba(255,255,255,.35)', lineWidth: 1 }) })
     const image = me >= 0 ? res.landmarks[me] : undefined, world = me >= 0 ? res.worldLandmarks[me] : undefined
     let problem = '', step: ReturnType<Counter['frame']> = {}
+    // Following someone new (or nobody): start the smoothing afresh so their joints don't blend.
+    const hip = image ? { x: (image[23].x + image[24].x) / 2, y: (image[23].y + image[24].y) / 2 } : undefined
+    if (!hip || (r.hipAt && Math.hypot(hip.x - r.hipAt.x, hip.y - r.hipAt.y) > 0.25)) { r.stab.reset(); r.side = undefined }
+    r.hipAt = hip
     if (!image || !world) problem = r.lock.lost && people.length ? 'Waiting for you. Tap yourself if the coach should follow you' : r.lock.lost ? 'Step back into view' : 'Step into the camera view'
     else {
       const draw = new DrawingUtils(ctx)
@@ -344,7 +380,10 @@ export function useCameraCoach(exerciseId: string, opts: Options = {}) {
       draw.drawLandmarks(image, { color: '#ffffff', fillColor: '#16a34a', radius: 3 })
       if (!r.paused) {
         const holdBefore = c.holdMs
-        step = c.frame(makeBody(world, image.map((p) => p.visibility ?? 0)), world as { x: number; y: number; z: number }[], dt, now)
+        const steady = r.stab.update(world as { x: number; y: number; z: number }[], image.map((p) => p.visibility ?? 0), now)
+        const body = makeBody(steady.world, steady.vis, r.side)
+        r.side = body.side
+        step = c.frame(body, steady.world, dt, now, image as Pt[])
         problem = step.problem ?? ''
         if (step.cue) { r.shownCue = step.cue; r.shownUntil = now + CUE_SHOW_MS; c.cues.add(step.cue) }
         const spk = speakRef.current

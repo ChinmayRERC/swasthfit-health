@@ -18,10 +18,13 @@ export type Angles = Partial<Record<string, number>>
 
 export function readAngles(b: Body): Angles {
   const out: Angles = {}
-  for (const n of NAMES)
+  for (const n of NAMES) {
     for (const side of ['left', 'right'] as const)
       if (b.visibleSide(TRIPLE[n], side)) out[`${n}-${side}`] = b.ang(...TRIPLE[n], side)
-  if (b.visible(['shoulder', 'hip'])) out.lean = b.lean()
+    // The side the camera sees best: keeps counting when the far side is hidden (side-on camera).
+    if (b.visibleSide(TRIPLE[n], b.side)) out[`${n}-near`] = b.ang(...TRIPLE[n], b.side)
+  }
+  if (b.seen(['shoulder', 'hip'])) out.lean = b.lean()
   return out
 }
 
@@ -75,6 +78,8 @@ export class AutoReps {
   private gap = 0
   private asym = 0
   private smooth?: number
+  /** The followed angle over the last few seconds, for a range that ignores one-frame glitches. */
+  private recent: number[] = []
   private readonly prefer: AngleName[]
 
   constructor(prefer: AngleName[] = []) {
@@ -89,6 +94,8 @@ export class AutoReps {
       if (l !== undefined) vals[`${n}-left`] = l
       if (r !== undefined) vals[`${n}-right`] = r
       if (l !== undefined && r !== undefined) vals[`${n}-both`] = (l + r) / 2
+      const near = a[`${n}-near`]
+      if (near !== undefined) vals[`${n}-near`] = near
     }
     for (const [k, v] of Object.entries(vals)) {
       const h = this.hist.get(k) ?? []
@@ -98,7 +105,8 @@ export class AutoReps {
     }
 
     if (!this.metric) return this.tryLock()
-    const raw = vals[this.metric]
+    // Both sides followed but one is now hidden: carry on with the side still in view.
+    const raw = vals[this.metric] ?? (this.metric.endsWith('-both') ? vals[this.metric.replace('-both', '-near')] : undefined)
     if (raw === undefined) {
       if (++this.gap > 45) this.unlock() // out of view for ~3 s: look again
       return { problem: `Keep your ${PART[this.metric.split('-')[0] as AngleName]} in view` }
@@ -117,13 +125,16 @@ export class AutoReps {
       const vs = h.map((x) => x.v)
       const range = Math.max(...vs) - Math.min(...vs)
       const name = k.split('-')[0] as AngleName
-      const s = range * (this.prefer.includes(name) ? 1.3 : 1) * (k.endsWith('both') ? 1.15 : 1)
+      // A joint that keeps dropping out of view is a poor choice even if it seems to move a lot.
+      const steady = Math.min(1, h.length / 40)
+      const s = range * steady * (this.prefer.includes(name) ? 1.3 : 1) * (k.endsWith('both') ? 1.15 : k.endsWith('near') ? 1.1 : 1)
       if (s > score) { score = s; best = k }
     }
     if (score < 35) return { problem: 'Start moving: I will find your reps' }
     const h = this.hist.get(best)!
     const vs = h.map((x) => x.v)
     this.metric = best
+    this.recent = []
     this.lo = Math.min(...vs)
     this.hi = Math.max(...vs)
     // The start position is where the movement began.
@@ -145,8 +156,18 @@ export class AutoReps {
 
   private step(raw: number, t: number): Step {
     const v = (this.smooth = this.smooth === undefined ? raw : this.smooth * 0.5 + raw * 0.5)
-    this.lo = Math.min(this.lo, v)
-    this.hi = Math.max(this.hi, v)
+    // Range from the 3rd to the 97th percentile of the last ~8 s: one bad frame can't stretch it.
+    this.recent.push(v)
+    if (this.recent.length > 120) this.recent.shift()
+    if (this.recent.length >= 20) {
+      const sorted = [...this.recent].sort((x, y) => x - y)
+      const q = (f: number) => sorted[Math.floor(f * (sorted.length - 1))]
+      this.lo = Math.min(q(0.03), this.lo + 0.02 * (q(0.03) - this.lo) + Math.max(0, q(0.03) - this.lo) * 0.05)
+      this.hi = Math.max(q(0.97), this.hi + 0.02 * (q(0.97) - this.hi) - Math.max(0, this.hi - q(0.97)) * 0.05)
+    } else {
+      this.lo = Math.min(this.lo, v)
+      this.hi = Math.max(this.hi, v)
+    }
     const range = this.hi - this.lo
     const nearStart = this.startHigh ? v > this.lo + 0.65 * range : v < this.lo + 0.35 * range
     const farOut = this.startHigh ? v < this.lo + 0.35 * range : v > this.lo + 0.65 * range
