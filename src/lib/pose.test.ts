@@ -42,3 +42,23 @@ assert.ok(EXERCISES.filter((e) => e.kind === 'exercise').length >= 15, '15+ exer
 assert.equal(new Set(EXERCISES.map((e) => e.id)).size, EXERCISES.length, 'unique ids')
 for (const e of EXERCISES) assert.ok(e.reps || e.hold, `${e.id} counts reps or holds`)
 console.log('pose: all checks passed')
+
+// Side-on camera: the right side is hidden (low visibility, guessed points). Counting must still work from the left.
+{
+  const vis = Array(33).fill(0.9)
+  for (const i of [12, 14, 16, 24, 26, 28, 32]) vis[i] = 0.1
+  const side = makeBody(world, vis)
+  assert.equal(side.side, 'left')
+  assert.ok(!side.visible(['hip', 'knee', 'ankle']), 'both sides are not in view')
+  assert.ok(side.seen(['hip', 'knee', 'ankle']), 'one side is enough')
+  assert.ok(Number.isNaN(side.width('knee')), 'no left-right width from one side')
+  // A wild guess on the hidden side must not change the angle the coach reads.
+  const bad = world.map((p) => ({ ...p }))
+  bad[26] = { x: 0.6, y: 0.1, z: 0 }
+  near(makeBody(bad, vis).minAng('hip', 'knee', 'ankle'), 180)
+  // Sticky side: a small visibility edge for the other side doesn't flip it.
+  const v2 = Array(33).fill(0.8)
+  v2[25] = 0.7
+  assert.equal(makeBody(world, v2, 'left').side, 'left')
+}
+console.log('pose (one side in view): all checks passed')
