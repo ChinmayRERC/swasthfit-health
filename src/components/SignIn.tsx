@@ -8,6 +8,16 @@ import { authEmail, checkId, checkPassword, displayId, friendlyError, isEmail, M
 
 type Mode = 'signin' | 'signup'
 
+/** The message the userid-signup function sent back, or a plain one if it couldn't be reached. */
+async function functionError(error: Error & { context?: unknown }): Promise<string> {
+  const res = error.context
+  if (res instanceof Response) {
+    const body = await res.json().catch(() => null)
+    if (typeof body?.error === 'string') return body.error
+  }
+  return friendlyError(error.message, 'signup', false)
+}
+
 export default function SignIn({ onSkip }: { onSkip?: () => void }) {
   const session = useSession()
   const [mode, setMode] = useState<Mode>('signin')
@@ -41,17 +51,19 @@ export default function SignIn({ onSkip }: { onSkip?: () => void }) {
       if (mode === 'signin') {
         const { error } = await auth.signInWithPassword({ email: authEmail(id), password: pw })
         if (error) setMsg({ text: friendlyError(error.message, mode, email), bad: true })
+      } else if (!email) {
+        // A user ID has no mailbox to confirm, so the server creates the account already confirmed.
+        const { error } = await supabase!.functions.invoke('userid-signup', { body: { id: id.trim().toLowerCase(), password: pw } })
+        if (error) setMsg({ text: await functionError(error), bad: true })
+        else {
+          const r = await auth.signInWithPassword({ email: authEmail(id), password: pw })
+          if (r.error) setMsg({ text: friendlyError(r.error.message, 'signin', false), bad: true })
+        }
       } else {
         const { data, error } = await auth.signUp({ email: authEmail(id), password: pw, options: { emailRedirectTo: redirectTo } })
         if (error) setMsg({ text: friendlyError(error.message, mode, email), bad: true })
         else if (data.user && data.user.identities?.length === 0) setMsg({ text: friendlyError('already registered', mode, email), bad: true })
-        else if (!data.session) {
-          if (email) setMsg({ text: `Account created. Open the link we sent to ${id.trim()} to confirm it, then sign in.` })
-          else {
-            console.warn('swasthfit: user ID sign-up needs "Confirm email" turned off in Supabase Auth settings')
-            setMsg({ text: 'User ID accounts are not switched on yet. Please use an email address, Google or GitHub for now.', bad: true })
-          }
-        }
+        else if (!data.session) setMsg({ text: `Account created. Open the link we sent to ${id.trim()} to confirm it, then sign in.` })
       }
     } catch (err) {
       setMsg({ text: friendlyError(err instanceof Error ? err.message : String(err), mode, email), bad: true })
