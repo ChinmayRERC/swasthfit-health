@@ -1,0 +1,117 @@
+{
+  "food photo x10": {
+    "requests": 10,
+    "failed": 0,
+    "failedPct": 0,
+    "perSec": 0.5,
+    "secs": 20.3,
+    "ops": {
+      "food-recognize": {
+        "n": 10,
+        "failed": 0,
+        "p50": 16371,
+        "p95": 20293,
+        "p99": 20293,
+        "max": 20293,
+        "errors": {}
+      }
+    }
+  },
+  "food photo x50": {
+    "requests": 50,
+    "failed": 0,
+    "failedPct": 0,
+    "perSec": 20.8,
+    "secs": 2.4,
+    "ops": {
+      "food-recognize": {
+        "n": 50,
+        "failed": 0,
+        "p50": 1690,
+        "p95": 2379,
+        "p99": 2400,
+        "max": 2400,
+        "errors": {}
+      }
+    }
+  },
+  "food photo x100": {
+    "requests": 100,
+    "failed": 0,
+    "failedPct": 0,
+    "perSec": 39.1,
+    "secs": 2.6,
+    "ops": {
+      "food-recognize": {
+        "n": 100,
+        "failed": 0,
+        "p50": 1741,
+        "p95": 2342,
+        "p99": 2538,
+        "max": 2538,
+        "errors": {}
+      }
+    }
+  },
+  "food photo x200": {
+    "requests": 200,
+    "failed": 0,
+    "failedPct": 0,
+    "perSec": 45.4,
+    "secs": 4.4,
+    "ops": {
+      "food-recognize": {
+        "n": 200,
+        "failed": 0,
+        "p50": 2255,
+        "p95": 3838,
+        "p99": 4291,
+        "max": 4366,
+        "errors": {}
+      }
+    }
+  },
+  "coach-vision x100": {
+    "requests": 100,
+    "failed": 0,
+    "failedPct": 0,
+    "perSec": 8.2,
+    "secs": 12.1,
+    "ops": {
+      "coach-vision": {
+        "n": 100,
+        "failed": 0,
+        "p50": 6716,
+        "p95": 11065,
+        "p99": 12110,
+        "max": 12110,
+        "errors": {}
+      }
+    }
+  },
+  "live-token x100": {
+    "requests": 100,
+    "failed": 85,
+    "failedPct": 85,
+    "perSec": 1.2,
+    "secs": 81.2,
+    "ops": {
+      "live-token": {
+        "n": 100,
+        "failed": 85,
+        "p50": 10115,
+        "p95": 77201,
+        "p99": 81232,
+        "max": 81232,
+        "errors": {
+          "503 {\"code\":\"BOOT_ERROR\",\"message\":\"Worker failed to boot (pleas": 85
+        }
+      }
+    }
+  },
+  "fakeAi": {
+    "served": 475,
+    "limited": 0,
+    "rpm": 0
+  }
+}

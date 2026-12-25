@@ -1,0 +1,21 @@
+{
+  "providerLimitPerMinute": 15,
+  "requests": 50,
+  "failed": 35,
+  "failedPct": 70,
+  "perSec": 18.2,
+  "secs": 2.7,
+  "ops": {
+    "food-recognize": {
+      "n": 50,
+      "failed": 35,
+      "p50": 1694,
+      "p95": 2326,
+      "p99": 2734,
+      "max": 2734,
+      "errors": {
+        "502 {\"error\":\"Food recognition has reached its free limit for no": 35
+      }
+    }
+  }
+}

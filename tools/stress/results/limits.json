@@ -1,0 +1,12 @@
+{
+  "sent": 80,
+  "answered": 60,
+  "refusedOverLimit": 20,
+  "other": 0,
+  "countedInDb": [
+    {
+      "fn": "food-recognize",
+      "count": 80
+    }
+  ]
+}

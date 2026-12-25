@@ -1,0 +1,115 @@
+{
+  "food photo x10": {
+    "requests": 10,
+    "failed": 0,
+    "failedPct": 0,
+    "perSec": 4.3,
+    "secs": 2.3,
+    "ops": {
+      "food-recognize": {
+        "n": 10,
+        "failed": 0,
+        "p50": 1811,
+        "p95": 2343,
+        "p99": 2343,
+        "max": 2343,
+        "errors": {}
+      }
+    }
+  },
+  "food photo x50": {
+    "requests": 50,
+    "failed": 0,
+    "failedPct": 0,
+    "perSec": 21.1,
+    "secs": 2.4,
+    "ops": {
+      "food-recognize": {
+        "n": 50,
+        "failed": 0,
+        "p50": 1569,
+        "p95": 2341,
+        "p99": 2370,
+        "max": 2370,
+        "errors": {}
+      }
+    }
+  },
+  "food photo x100": {
+    "requests": 100,
+    "failed": 0,
+    "failedPct": 0,
+    "perSec": 38.9,
+    "secs": 2.6,
+    "ops": {
+      "food-recognize": {
+        "n": 100,
+        "failed": 0,
+        "p50": 1883,
+        "p95": 2465,
+        "p99": 2560,
+        "max": 2560,
+        "errors": {}
+      }
+    }
+  },
+  "food photo x200": {
+    "requests": 200,
+    "failed": 0,
+    "failedPct": 0,
+    "perSec": 43.9,
+    "secs": 4.6,
+    "ops": {
+      "food-recognize": {
+        "n": 200,
+        "failed": 0,
+        "p50": 2308,
+        "p95": 3879,
+        "p99": 4349,
+        "max": 4520,
+        "errors": {}
+      }
+    }
+  },
+  "coach-vision x100": {
+    "requests": 100,
+    "failed": 0,
+    "failedPct": 0,
+    "perSec": 39.8,
+    "secs": 2.5,
+    "ops": {
+      "coach-vision": {
+        "n": 100,
+        "failed": 0,
+        "p50": 1743,
+        "p95": 2451,
+        "p99": 2504,
+        "max": 2504,
+        "errors": {}
+      }
+    }
+  },
+  "live-token x100": {
+    "requests": 100,
+    "failed": 0,
+    "failedPct": 0,
+    "perSec": 42.3,
+    "secs": 2.4,
+    "ops": {
+      "live-token": {
+        "n": 100,
+        "failed": 0,
+        "p50": 1663,
+        "p95": 2321,
+        "p99": 2360,
+        "max": 2360,
+        "errors": {}
+      }
+    }
+  },
+  "fakeAi": {
+    "served": 1035,
+    "limited": 0,
+    "rpm": 0
+  }
+}

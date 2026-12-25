@@ -14,8 +14,13 @@ export class NvidiaError extends Error {
   }
 }
 
+/** Until when NVIDIA is left alone after a 429 (per warm function instance), so callers go straight to the backup
+ * instead of spending a request on a sure refusal. */
+let restingUntil = 0
+
 /** One image + prompt -> the model's JSON object (as text). No reasoning tokens, JSON mode on. */
 export async function visionJson(o: { system: string; prompt: string; image: string; timeoutMs?: number }): Promise<string> {
+  if (restingUntil > Date.now()) throw new NvidiaError(429, 'resting after a rate limit')
   const url = o.image.startsWith('data:') ? o.image : `data:image/jpeg;base64,${o.image}`
   const res = await fetch(URL, {
     method: 'POST',
@@ -34,6 +39,10 @@ export async function visionJson(o: { system: string; prompt: string; image: str
     }),
     signal: AbortSignal.timeout(o.timeoutMs ?? 30000),
   })
+  if (res.status === 429) {
+    const wait = Number(res.headers.get('retry-after'))
+    restingUntil = Date.now() + (wait > 0 ? Math.min(60, Math.max(5, wait)) * 1000 : 20_000)
+  }
   if (!res.ok) throw new NvidiaError(res.status, await res.text())
   const data = await res.json()
   return String(data.choices?.[0]?.message?.content ?? '')

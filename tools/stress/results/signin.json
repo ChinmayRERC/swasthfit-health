@@ -1,0 +1,74 @@
+{
+  "50": {
+    "requests": 50,
+    "failed": 0,
+    "failedPct": 0,
+    "perSec": 174.7,
+    "secs": 0.3,
+    "ops": {
+      "sign in": {
+        "n": 50,
+        "failed": 0,
+        "p50": 229,
+        "p95": 243,
+        "p99": 257,
+        "max": 257,
+        "errors": {}
+      }
+    }
+  },
+  "200": {
+    "requests": 200,
+    "failed": 0,
+    "failedPct": 0,
+    "perSec": 254.5,
+    "secs": 0.8,
+    "ops": {
+      "sign in": {
+        "n": 200,
+        "failed": 0,
+        "p50": 505,
+        "p95": 738,
+        "p99": 765,
+        "max": 767,
+        "errors": {}
+      }
+    }
+  },
+  "500": {
+    "requests": 500,
+    "failed": 0,
+    "failedPct": 0,
+    "perSec": 261.7,
+    "secs": 1.9,
+    "ops": {
+      "sign in": {
+        "n": 500,
+        "failed": 0,
+        "p50": 1054,
+        "p95": 1825,
+        "p99": 1865,
+        "max": 1884,
+        "errors": {}
+      }
+    }
+  },
+  "1000": {
+    "requests": 1000,
+    "failed": 0,
+    "failedPct": 0,
+    "perSec": 274.3,
+    "secs": 3.6,
+    "ops": {
+      "sign in": {
+        "n": 1000,
+        "failed": 0,
+        "p50": 1921,
+        "p95": 3511,
+        "p99": 3572,
+        "max": 3613,
+        "errors": {}
+      }
+    }
+  }
+}

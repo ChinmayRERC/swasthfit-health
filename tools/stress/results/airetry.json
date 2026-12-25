@@ -1,0 +1,32 @@
+{
+ "1. first photo while the keys are rate limited": {
+  "calls": [
+   "nvidia",
+   "gemini-3.8-flash",
+   "gemini-3.5-flash-lite"
+  ],
+  "ms": 308,
+  "answer": "Food recognition has reached its free limit for now. Please try again in a minute."
+ },
+ "2. next photo a few seconds later": {
+  "calls": [],
+  "ms": 1,
+  "answer": "Food recognition has reached its free limit for now. Please try again in a minute."
+ },
+ "3. 25 s later, the limit has passed": {
+  "calls": [
+   "nvidia"
+  ],
+  "ms": 0,
+  "answer": "{\"name\":\"Idli\"}"
+ },
+ "4. Google overloaded (503), Gemini alone": {
+  "calls": [
+   "gemini-3.8-flash",
+   "gemini-3.8-flash",
+   "gemini-3.5-flash-lite"
+  ],
+  "ms": 1506,
+  "answer": "Food recognition is busy right now: Google's AI is overloaded. Please try again in a minute."
+ }
+}

@@ -26,3 +26,6 @@ dist-ssr
 
 # Supabase CLI cache
 supabase/.temp/
+
+# Local stress-test stack (tools/stress/setup.sh)
+tools/stress/.stack/
