@@ -1,6 +1,6 @@
 // Sign-in with a user ID (or email) and password. Supabase Auth signs in by email, so a plain user ID is
-// stored as <id>@users.swasthfit-health.vercel.app. No mail is ever sent there: user-ID accounts need
-// "Confirm email" turned off in Supabase (Authentication → Sign In / Providers → Email).
+// stored as <id>@users.swasthfit-health.vercel.app. No mail is ever sent there: the userid-signup Edge Function
+// creates user-ID accounts already confirmed, so "Confirm email" can stay on for real email addresses.
 export const ID_DOMAIN = 'users.swasthfit-health.vercel.app'
 export const MIN_PASSWORD = 8
 
