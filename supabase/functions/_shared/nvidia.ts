@@ -19,22 +19,28 @@ export class NvidiaError extends Error {
 let restingUntil = 0
 
 /** One image + prompt -> the model's JSON object (as text). No reasoning tokens, JSON mode on. */
-export async function visionJson(o: { system: string; prompt: string; image: string; timeoutMs?: number }): Promise<string> {
-  if (restingUntil > Date.now()) throw new NvidiaError(429, 'resting after a rate limit')
+export function visionJson(o: { system: string; prompt: string; image: string; timeoutMs?: number }): Promise<string> {
   const url = o.image.startsWith('data:') ? o.image : `data:image/jpeg;base64,${o.image}`
+  return complete(o.system, [{ type: 'text', text: o.prompt }, { type: 'image_url', image_url: { url } }], { timeoutMs: o.timeoutMs, temperature: 0.2, maxTokens: 1024 })
+}
+
+/** Text prompt -> the model's JSON object (as text). The same Nemotron model plans from text alone (AI week planner). */
+export function chatJson(o: { system: string; prompt: string; timeoutMs?: number; temperature?: number; maxTokens?: number }): Promise<string> {
+  return complete(o.system, o.prompt, o)
+}
+
+async function complete(system: string, content: unknown, o: { timeoutMs?: number; temperature?: number; maxTokens?: number }): Promise<string> {
+  if (restingUntil > Date.now()) throw new NvidiaError(429, 'resting after a rate limit')
   const res = await fetch(URL, {
     method: 'POST',
     headers: { Authorization: `Bearer ${nvidiaKey()}`, 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({
       model: NVIDIA_VISION,
-      messages: [
-        { role: 'system', content: o.system },
-        { role: 'user', content: [{ type: 'text', text: o.prompt }, { type: 'image_url', image_url: { url } }] },
-      ],
+      messages: [{ role: 'system', content: system }, { role: 'user', content }],
       reasoning_effort: 'none', // straight answer, faster
       response_format: { type: 'json_object' },
-      temperature: 0.2,
-      max_tokens: 1024,
+      temperature: o.temperature ?? 0.2,
+      max_tokens: o.maxTokens ?? 1024,
       stream: false,
     }),
     signal: AbortSignal.timeout(o.timeoutMs ?? 30000),

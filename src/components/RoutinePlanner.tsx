@@ -1,11 +1,12 @@
 // Routines (synopsis 5.2): today's plan first, a tappable week, your routines as picture cards, a picture-based
 // builder, logging a workout you did on your own, and picture "starting points" for people who don't know where to begin.
-import { useMemo, useState } from 'react'
-import type { Weekday, Workout, WorkoutItem } from '../types'
-import { findExercise, itemFor, type Program } from '../lib/library'
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import type { Profile, Session, Weekday, Workout, WorkoutItem } from '../types'
+import { findExercise, itemFor, PROGRAMS, type Program } from '../lib/library'
 import { useRemote } from '../lib/useRemote'
 import { newId, remove, today, upsert, useStore } from '../lib/store'
 import { estimateMinutes, kcal, todayWeekday, WEEKDAYS, workSec } from '../lib/workout'
+import AiPlanner from './AiPlanner'
 import ExerciseGif from './ExerciseGif'
 import ExercisePicker from './ExercisePicker'
 import Icon from './Icon'
@@ -16,7 +17,7 @@ import { muted, row } from './ui'
 
 interface Props { onStart: (title: string, items: WorkoutItem[], workoutId?: string, camera?: boolean) => void; openLog?: boolean }
 
-type Panel = null | { kind: 'build'; workout: Workout } | { kind: 'log'; workout?: Workout } | { kind: 'program'; program: Program }
+type Panel = null | { kind: 'build'; workout: Workout } | { kind: 'log'; workout?: Workout } | { kind: 'program'; program: Program } | { kind: 'ai' }
 
 export default function RoutinePlanner({ onStart, openLog }: Props) {
   const workouts = useStore('workouts')
@@ -27,70 +28,83 @@ export default function RoutinePlanner({ onStart, openLog }: Props) {
   const [msg, setMsg] = useState('')
   useRemote(workouts.flatMap((w) => w.items.map((i) => i.exerciseId)))
 
-  const doneToday = sessions.filter((s) => s.date === today())
+  const dates = weekDates()
+  const todayKey = today()
   const onDay = (d: Weekday) => workouts.filter((w) => w.days?.includes(d))
   const toggleDay = (w: Workout, d: Weekday) => upsert('workouts', { ...w, days: w.days?.includes(d) ? w.days.filter((x) => x !== d) : [...(w.days ?? []), d] })
+  /** Put a ready-made session on a day: reuse a saved routine with the same name rather than making a copy. */
+  const planOn = (name: string, items: WorkoutItem[], d: Weekday) => {
+    const same = workouts.find((w) => w.name === name)
+    if (same) { if (!same.days?.includes(d)) toggleDay(same, d) }
+    else upsert('workouts', { id: newId(), name, items, days: [d] })
+    setMsg(`Added "${name}" to ${d === now ? 'today' : d}.`)
+  }
 
   if (panel?.kind === 'build') return <Builder initial={panel.workout} onDone={(m) => { setPanel(null); if (m) setMsg(m) }} />
   if (panel?.kind === 'log') return <LogWorkout routine={panel.workout} onDone={(m) => { setPanel(null); if (m) setMsg(m) }} />
+  if (panel?.kind === 'ai') return <AiPlanner onBack={() => setPanel(null)} onStart={onStart} onSaved={(m) => { setPanel(null); setMsg(m) }} />
   if (panel?.kind === 'program')
     return <ProgramView program={panel.program} onBack={() => setPanel(null)} onStart={onStart} onSaved={(m) => { setPanel(null); setMsg(m) }} />
 
   const planned = onDay(day)
+  const date = dates[day]
+  const past = date < todayKey
+  const did = sessions.filter((x) => x.date === date)
+  const weekDone = WEEKDAYS.filter((d) => sessions.some((x) => x.date === dates[d])).length
+  const weekPlanned = WEEKDAYS.filter((d) => onDay(d).length).length
+  const dayWord = day === now ? 'today' : day
   return (
     <div>
       {msg && <p className="tip" role="status">{msg} <button type="button" className="btn-link" onClick={() => setMsg('')}>OK</button></p>}
 
-      {/* 1. The week: tap a day to see it. Today is selected. */}
-      <div className="week-strip" aria-label="Days of the week">
-        {WEEKDAYS.map((d) => {
-          const n = onDay(d).length
+      {/* 1. The week: tap a day (or use the arrow keys) to see what you did or planned. */}
+      <WeekStrip day={day} setDay={setDay} now={now} dates={dates} todayKey={todayKey} sessions={sessions} onDay={onDay} />
+
+      {/* 2. That day: what you did, what's planned (start it, or take it off the day), or picks to start or plan. */}
+      <section className="card today-card wk-plan" key={day}>
+        <div className="section-title" style={{ marginTop: 0 }}>
+          <h2>{day === now ? "Today's plan" : past ? `${day}, ${Number(date.slice(8))}` : `${day}'s plan`}</h2>
+          <span className="wk-week">This week: <b>{weekDone}</b> done · <b>{weekPlanned}</b> planned</span>
+        </div>
+        {did.map((x) => <DoneRow key={x.id} s={x} name={workouts.find((w) => w.id === x.workoutId)?.name} />)}
+        {!past && planned.map((w) => {
+          const doneIt = did.some((x) => x.workoutId === w.id)
           return (
-            <button key={d} type="button" aria-pressed={d === day} onClick={() => setDay(d)} className={d === now ? 'is-today' : ''}>
-              <span>{d === now ? 'Today' : d}</span>
-              <b>{n ? `${n}` : '–'}</b>
-              <small>{n ? (n === 1 ? 'routine' : 'routines') : 'rest'}</small>
-            </button>
+            <div key={w.id} className="plan-row">
+              <Thumbs items={w.items} />
+              <div style={{ flex: 1, minWidth: 160 }}>
+                <b style={{ fontSize: 18 }}>{w.name}</b> {doneIt && <span className="chip">✓ Done</span>}
+                <div style={muted}>{w.items.length} exercises · ≈ {estimateMinutes(w.items)} min</div>
+              </div>
+              <div style={row}>
+                <button type="button" className={doneIt ? 'btn-soft' : 'btn-primary'} onClick={() => onStart(w.name, w.items, w.id)} disabled={!w.items.length}><Icon name="play" size={16} />{doneIt ? 'Again' : 'Start'}</button>
+                <button type="button" className="btn-soft" onClick={() => onStart(w.name, w.items, w.id, true)} disabled={!w.items.length} title="The camera counts your reps"><Icon name="camera" size={16} />With camera</button>
+                {day === now && !doneIt && <button type="button" onClick={() => setPanel({ kind: 'log', workout: w })} title="Did it on your own? Log it">✓ I did it</button>}
+                <button type="button" className="btn-link" onClick={() => toggleDay(w, day)}>Take off {dayWord}</button>
+              </div>
+            </div>
           )
         })}
-      </div>
-
-      {/* 2. What's on that day, with one big start button. */}
-      <section className="card today-card">
-        <div className="section-title" style={{ marginTop: 0 }}>
-          <h2>{day === now ? "Today's plan" : `${day}'s plan`}</h2>
-          {day === now && doneToday.length > 0 && <span className="chip">✓ {doneToday.length} done today</span>}
-        </div>
-        {planned.length ? planned.map((w) => (
-          <div key={w.id} className="plan-row">
-            <Thumbs items={w.items} />
-            <div style={{ flex: 1, minWidth: 160 }}>
-              <b style={{ fontSize: 18 }}>{w.name}</b>
-              <div style={muted}>{w.items.length} exercises · ≈ {estimateMinutes(w.items)} min</div>
-            </div>
-            <div style={row}>
-              <button type="button" className="btn-primary" onClick={() => onStart(w.name, w.items, w.id)} disabled={!w.items.length}><Icon name="play" size={16} />Start</button>
-              <button type="button" className="btn-soft" onClick={() => onStart(w.name, w.items, w.id, true)} disabled={!w.items.length} title="The camera counts your reps"><Icon name="camera" size={16} />With camera</button>
-              <button type="button" onClick={() => setPanel({ kind: 'log', workout: w })} title="Did it on your own? Log it">✓ I did it</button>
-            </div>
-          </div>
-        )) : (
-          <div>
-            <p style={{ margin: '0 0 8px' }}>{workouts.length ? 'Nothing planned. Rest, or add a routine to this day:' : 'No plan yet. Pick a starting point below, or make your own routine.'}</p>
-            {workouts.length > 0 && (
-              <div style={row}>{workouts.map((w) => <button key={w.id} type="button" className="btn-soft" onClick={() => toggleDay(w, day)}>+ {w.name}</button>)}</div>
-            )}
-          </div>
+        {past && !did.length && <p style={{ margin: 0, ...muted }}>{planned.length ? `Planned: ${planned.map((w) => w.name).join(', ')}. Not logged.` : 'Rest day.'}</p>}
+        {!past && (
+          <Picks day={day} now={now} planned={planned} workouts={workouts} onStart={onStart} toggleDay={toggleDay} planOn={planOn} />
         )}
       </section>
 
-      {/* 3. The two things people do most. */}
+      {/* 3. Let the AI plan the week. */}
+      <button type="button" className="ai-cta" onClick={() => setPanel({ kind: 'ai' })}>
+        <span className="ai-cta-icon" aria-hidden="true"><Icon name="spark" size={22} /></span>
+        <span><b>Plan my week with AI</b><span>Tap your goal, days and time. It picks from 170+ exercises and yoga poses.</span></span>
+        <Icon name="chev" size={18} />
+      </button>
+
+      {/* 4. The two things people do most. */}
       <div className="big-actions">
         <button type="button" className="btn-primary" onClick={() => setPanel({ kind: 'build', workout: { id: newId(), name: '', items: [], days: [day] } })}><Icon name="plus" size={18} />Make my own routine</button>
         <button type="button" className="btn-soft" onClick={() => setPanel({ kind: 'log' })}><Icon name="check" size={18} />Log a workout I did</button>
       </div>
 
-      {/* 4. Saved routines. */}
+      {/* 5. Saved routines. */}
       {workouts.length > 0 && (
         <>
           <div className="section-title"><h2>My routines</h2></div>
@@ -115,8 +129,122 @@ export default function RoutinePlanner({ onStart, openLog }: Props) {
         </>
       )}
 
-      {/* 5. Not sure where to start? Pictures. */}
+      {/* 6. Not sure where to start? Pictures. */}
       <StarterPicker onOpen={(p) => setPanel({ kind: 'program', program: p })} />
+    </div>
+  )
+}
+
+/** This week's dates, Monday first, as YYYY-MM-DD. */
+function weekDates(): Record<Weekday, string> {
+  const mon = new Date()
+  mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7))
+  return Object.fromEntries(WEEKDAYS.map((d, i) => [d, today(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i))])) as Record<Weekday, string>
+}
+
+/** Seven day cards: date, and a mark for done (tick), planned (a dot per routine), missed (hollow dot) or rest. */
+function WeekStrip({ day, setDay, now, dates, todayKey, sessions, onDay }: {
+  day: Weekday; setDay: (d: Weekday) => void; now: Weekday; dates: Record<Weekday, string>; todayKey: string; sessions: Session[]; onDay: (d: Weekday) => Workout[]
+}) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([])
+  const onKey = (e: KeyboardEvent) => {
+    const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    if (!by) return
+    e.preventDefault()
+    const i = (WEEKDAYS.indexOf(day) + by + 7) % 7
+    setDay(WEEKDAYS[i])
+    refs.current[i]?.focus()
+  }
+  return (
+    <div className="week-strip" role="group" aria-label="This week" onKeyDown={onKey}>
+      {WEEKDAYS.map((d, i) => {
+        const n = onDay(d).length
+        const done = sessions.filter((s) => s.date === dates[d]).length
+        const past = dates[d] < todayKey
+        const state = done ? 'done' : n ? (past ? 'missed' : 'planned') : 'rest'
+        const say = done ? `${done} done` : n ? `${n} planned${past ? ', not logged' : ''}` : 'rest'
+        return (
+          <button key={d} ref={(el) => { refs.current[i] = el }} type="button" aria-pressed={d === day} tabIndex={d === day ? 0 : -1}
+            onClick={() => setDay(d)} className={`is-${state}${d === now ? ' is-today' : ''}${past ? ' is-past' : ''}`} aria-label={`${d === now ? 'Today' : d} ${Number(dates[d].slice(8))}: ${say}`}>
+            <span className="wk-name">{d === now ? 'Today' : d}</span>
+            <b className="wk-date">{Number(dates[d].slice(8))}</b>
+            <span className="wk-mark" aria-hidden="true">
+              {state === 'done' ? <Icon name="check" size={13} /> : state === 'rest' ? <Icon name="moon" size={13} /> : Array.from({ length: Math.min(n, 3) }, (_, k) => <i key={k} />)}
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function DoneRow({ s, name: routine }: { s: Session; name?: string }) {
+  const name = s.title || routine || (s.sets[0] && findExercise(s.sets[0].exerciseId)?.name) || 'Workout'
+  return (
+    <div className="wk-done-row">
+      <span className="wk-tick" aria-hidden="true"><Icon name="check" size={16} /></span>
+      <div><b>{name}</b><div style={muted}>{Math.max(1, Math.round(s.durationSec / 60))} min · {Math.round(s.caloriesBurned)} kcal{s.source === 'vision-coach' ? ' · camera' : s.source === 'manual' ? ' · logged' : ''}</div></div>
+    </div>
+  )
+}
+
+/** Ready-made sessions that suit the person; the beginner week offers the matching day of its 7-day plan. */
+function readyMade(profile: Profile | null, d: Weekday) {
+  const take = (id: string, title: string, i = 0) => {
+    const p = PROGRAMS.find((x) => x.id === id)
+    const day = p?.days[i]
+    return p && day?.items.length ? { key: `${id}:${i}`, title, name: p.days.length > 1 ? `${p.name}: ${day.label}` : p.name, items: day.items } : null
+  }
+  const i = WEEKDAYS.indexOf(d)
+  const beginnerDay = PROGRAMS.find((x) => x.id === 'beginner-7-day')?.days[i]
+  const first = profile?.level === 'beginner' && beginnerDay && !/rest/i.test(beginnerDay.label) ? take('beginner-7-day', `Beginner week: ${PROGRAMS.find((x) => x.id === 'beginner-7-day')?.days[i]?.label.replace(/^Day \d+: /, '') ?? 'today'}`, i) : null
+  return [first, take('hiit-20', '20-minute fat burn'), take('morning-yoga', 'Morning yoga flow'), take('desk-break', 'Desk stretch break')]
+    .filter((x): x is NonNullable<typeof x> => !!x).slice(0, 3)
+}
+
+/** Under the day's plan: tap a picture card to start it now or put it on this day; your own routines can be added too. */
+function Picks({ day, now, planned, workouts, onStart, toggleDay, planOn }: {
+  day: Weekday; now: Weekday; planned: Workout[]; workouts: Workout[]; onStart: Props['onStart']
+  toggleDay: (w: Workout, d: Weekday) => void; planOn: (name: string, items: WorkoutItem[], d: Weekday) => void
+}) {
+  const profile = useStore('profile')
+  const [open, setOpen] = useState('')
+  const dayWord = day === now ? 'today' : day
+  const mine = workouts.filter((w) => !planned.includes(w) && w.items.length)
+  const picks = readyMade(profile, day).filter((p) => !planned.some((w) => w.name === p.name))
+  if (!mine.length && !picks.length) return null
+  return (
+    <div className="wk-picks-wrap">
+      <p className="wk-picks-title">{planned.length ? `Add more to ${dayWord}` : day === now ? 'Nothing planned for today. Tap one to start or plan it:' : `Nothing planned for ${day} yet. Tap one to plan it:`}</p>
+      <div className="wk-picks">
+        {mine.map((w) => (
+          <div key={w.id} className="wk-pick">
+            <Thumbs items={w.items} size={48} />
+            <b>{w.name}</b>
+            <span style={muted}>Yours · ≈ {estimateMinutes(w.items)} min</span>
+            <div className="wk-pick-actions"><button type="button" className="btn-soft" onClick={() => toggleDay(w, day)}><Icon name="plus" size={16} />Add to {dayWord}</button></div>
+          </div>
+        ))}
+        {picks.map((p) => {
+          const on = open === p.key
+          return (
+            <div key={p.key} className={`wk-pick${on ? ' is-open' : ''}`}>
+              <button type="button" className="wk-pick-main" aria-expanded={on} onClick={() => setOpen(on ? '' : p.key)}>
+                <Thumbs items={p.items} size={48} />
+                <b>{p.title}</b>
+                <span style={muted}>≈ {estimateMinutes(p.items)} min · {p.items.length} {p.items.length === 1 ? 'exercise' : 'exercises'}</span>
+              </button>
+              {on && (
+                <div className="wk-pick-actions">
+                  <button type="button" className="btn-primary" onClick={() => onStart(p.name, p.items)}><Icon name="play" size={16} />Start now</button>
+                  <button type="button" className="btn-soft" onClick={() => onStart(p.name, p.items, undefined, true)}><Icon name="camera" size={16} />With camera</button>
+                  <button type="button" onClick={() => planOn(p.name, p.items, day)}><Icon name="cal" size={16} />Plan for {dayWord}</button>
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }
