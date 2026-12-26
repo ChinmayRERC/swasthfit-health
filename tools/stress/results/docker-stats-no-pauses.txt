@@ -1,0 +1,5 @@
+supabase_edge_runtime_swasthfit-stress cpu 0.00% mem 188.5MiB / 7.748GiB
+supabase_rest_swasthfit-stress cpu 881.20% mem 147.7MiB / 7.748GiB
+supabase_auth_swasthfit-stress cpu 0.00% mem 59.73MiB / 7.748GiB
+supabase_kong_swasthfit-stress cpu 28.57% mem 217.6MiB / 7.748GiB
+supabase_db_swasthfit-stress cpu 41.04% mem 161MiB / 7.748GiB

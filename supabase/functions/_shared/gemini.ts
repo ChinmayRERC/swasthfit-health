@@ -48,15 +48,31 @@ const retryable = (e: unknown) =>
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+/** Models that answered 429 (rate limited) a moment ago, and until when to leave them alone. Kept per warm function
+ * instance: while a model is resting, calls skip it instead of spending another request on a sure refusal. */
+const resting = new Map<string, number>()
+const REST_MS = 20_000
+
+/** How long to rest a model after a 429: Google's suggested retry delay when it gives one (5 to 60 s), else 20 s. */
+function restFor(detail: string) {
+  const s = detail.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/)?.[1]
+  return s ? Math.min(60_000, Math.max(5_000, Number(s) * 1000)) : REST_MS
+}
+
 /**
  * POSTs to Gemini, riding out short overloads: FLASH, then FLASH again after a pause, then BACKUP.
+ * A 429 is not an overload: that model is skipped from then on (no repeat try) and rests for a short while, and
+ * when every model is resting the call fails at once with the friendly "free limit" message.
  * Each try gets `timeoutMs`; returns the first OK response (its body may still be streaming).
  */
 async function request(action: string, payload: string, timeoutMs: number): Promise<Response> {
   const tries = [FLASH, FLASH, BACKUP]
   let last: unknown
+  let prev = ''
   for (const [i, model] of tries.entries()) {
-    if (i > 0) await sleep(i === 1 ? 1200 : 300)
+    if ((resting.get(model) ?? 0) > Date.now()) continue // refused a moment ago: don't spend a request on it
+    if (prev) await sleep(model === prev ? 1200 : 300)
+    prev = model
     try {
       const res = await fetch(`${BASE}/models/${model}:${action}`, {
         method: 'POST',
@@ -68,14 +84,16 @@ async function request(action: string, payload: string, timeoutMs: number): Prom
         if (i > 0) console.warn(`gemini: ok on try ${i + 1} (${model})`)
         return res
       }
-      throw new GeminiError(res.status, await res.text())
+      const detail = await res.text()
+      if (res.status === 429) resting.set(model, Date.now() + restFor(detail))
+      throw new GeminiError(res.status, detail)
     } catch (e) {
       last = e
       console.warn(`gemini: try ${i + 1} (${model}) failed:`, (e as Error)?.message?.slice(0, 200))
       if (!retryable(e)) throw e
     }
   }
-  throw last
+  throw last ?? new GeminiError(429, 'every model is resting after a rate limit')
 }
 
 /** One-shot generation. Returns the model's text. */

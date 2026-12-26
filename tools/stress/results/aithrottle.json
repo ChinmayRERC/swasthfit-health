@@ -1,0 +1,47 @@
+{
+  "providerLimitPerMinute": 15,
+  "wave 1": {
+    "requests": 50,
+    "failed": 35,
+    "failedPct": 70,
+    "perSec": 22.5,
+    "secs": 2.2,
+    "ops": {
+      "food-recognize": {
+        "n": 50,
+        "failed": 35,
+        "p50": 594,
+        "p95": 2082,
+        "p99": 2213,
+        "max": 2213,
+        "errors": {
+          "502 {\"error\":\"Food recognition has reached its free limit for no": 35
+        }
+      }
+    },
+    "aiCallsMade": 89,
+    "aiCallsPerRefusedPhoto": 2.11
+  },
+  "wave 2": {
+    "requests": 50,
+    "failed": 50,
+    "failedPct": 100,
+    "perSec": 311.4,
+    "secs": 0.2,
+    "ops": {
+      "food-recognize": {
+        "n": 50,
+        "failed": 50,
+        "p50": 123,
+        "p95": 150,
+        "p99": 156,
+        "max": 156,
+        "errors": {
+          "502 {\"error\":\"Food recognition has reached its free limit for no": 50
+        }
+      }
+    },
+    "aiCallsMade": 0,
+    "aiCallsPerRefusedPhoto": 0
+  }
+}

@@ -64,12 +64,16 @@ export interface Meta {
   stamps: Partial<Record<keyof Data, Record<string, number>>>
   dirty: Partial<Record<keyof Data, string[]>>
   deleted: Partial<Record<keyof Data, Record<string, number>>>
+  /** Per table: the newest cloud change time (database clock, µs) this device has downloaded, when it was first seen
+   * (this device's clock), and whether the safety overlap below it has been re-read since. Sync then asks only for
+   * rows changed since. Missing means "download everything" (first sync, or after a fresh sign-in). */
+  pulled?: Partial<Record<keyof Data, { newest: number; seenAt: number; settled?: boolean }>>
 }
 const META = PREFIX + 'meta'
 export function meta(): Meta {
   try {
     const m = JSON.parse(read(META) ?? '{}')
-    return { owner: typeof m.owner === 'string' ? m.owner : undefined, stamps: isObj(m.stamps) ? m.stamps : {}, dirty: isObj(m.dirty) ? m.dirty : {}, deleted: isObj(m.deleted) ? m.deleted : {} }
+    return { owner: typeof m.owner === 'string' ? m.owner : undefined, stamps: isObj(m.stamps) ? m.stamps : {}, dirty: isObj(m.dirty) ? m.dirty : {}, deleted: isObj(m.deleted) ? m.deleted : {}, pulled: isObj(m.pulled) ? m.pulled : {} }
   } catch { return { stamps: {}, dirty: {}, deleted: {} } }
 }
 export function saveMeta(m: Meta) { write(META, JSON.stringify(m)) }

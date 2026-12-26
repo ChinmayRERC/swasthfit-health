@@ -1,0 +1,27 @@
+{
+  "requests": 260,
+  "failed": 0,
+  "failedPct": 0,
+  "perSec": 247.3,
+  "secs": 1.1,
+  "ops": {
+    "sign in": {
+      "n": 200,
+      "failed": 0,
+      "p50": 586,
+      "p95": 751,
+      "p99": 777,
+      "max": 780,
+      "errors": {}
+    },
+    "create account": {
+      "n": 60,
+      "failed": 0,
+      "p50": 205,
+      "p95": 239,
+      "p99": 242,
+      "max": 242,
+      "errors": {}
+    }
+  }
+}

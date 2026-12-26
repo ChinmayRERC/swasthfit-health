@@ -1,0 +1,72 @@
+{
+  "people": 400,
+  "maxSockets": 100,
+  "requests": 20974,
+  "failed": 0,
+  "failedPct": 0,
+  "perSec": 1026.2,
+  "secs": 20.4,
+  "ops": {
+    "pull (5 reads)": {
+      "n": 3469,
+      "failed": 0,
+      "p50": 1207,
+      "p95": 1290,
+      "p99": 1320,
+      "max": 1342,
+      "errors": {}
+    },
+    "save meal": {
+      "n": 7230,
+      "failed": 0,
+      "p50": 244,
+      "p95": 267,
+      "p99": 279,
+      "max": 327,
+      "errors": {}
+    },
+    "save day log": {
+      "n": 6185,
+      "failed": 0,
+      "p50": 244,
+      "p95": 267,
+      "p99": 279,
+      "max": 308,
+      "errors": {}
+    },
+    "delete meal": {
+      "n": 986,
+      "failed": 0,
+      "p50": 244,
+      "p95": 268,
+      "p99": 281,
+      "max": 313,
+      "errors": {}
+    },
+    "save profile": {
+      "n": 1025,
+      "failed": 0,
+      "p50": 244,
+      "p95": 266,
+      "p99": 283,
+      "max": 298,
+      "errors": {}
+    },
+    "save workout": {
+      "n": 2079,
+      "failed": 0,
+      "p50": 244,
+      "p95": 268,
+      "p99": 281,
+      "max": 300,
+      "errors": {}
+    }
+  },
+  "check": {
+    "users": 400,
+    "writesChecked": 9709,
+    "missingOrWrong": 0,
+    "extraRows": 2971,
+    "otherUsersRows": 0
+  }
+}
