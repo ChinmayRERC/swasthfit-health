@@ -766,3 +766,11 @@ html.is-immersive .voice-fab, html.is-immersive .voice-panel, html.is-immersive 
 @media (max-width: 600px) {
   .coach-bottom .big-actions > * { flex: 1 1 40%; min-height: 48px; }
 }
+
+/* Workout player with the camera on: camera in the middle, exercise and steps on the right */
+.player-layout { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); align-items: start; margin-top: 12px; }
+.player-side .exercise-figure { max-width: none; }
+.player-side .exercise-figure .exercise-media { height: 180px; }
+@media (max-width: 850px) {
+  .player-layout { grid-template-columns: 1fr; }
+}

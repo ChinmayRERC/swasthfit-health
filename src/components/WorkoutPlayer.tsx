@@ -173,6 +173,7 @@ export default function WorkoutPlayer({ title, items, workoutId, onExit, camera 
   const target = item.holdSec ? `${item.holdSec} s${perSide ? ' each side' : ''}` : `${item.reps} ${ex.category === 'pranayama' ? 'rounds' : 'reps'}${perSide ? ' each side' : ''}`
   const left = Math.max(0, Math.ceil((phase === 'rest' ? item.restSec : holdTotal) - elapsed))
 
+  const side = useCam ? 0 : 12 // in the camera layout the right-hand card lines up with the top of the camera
   return (
     <section>
       <div style={{ ...row, justifyContent: 'space-between' }}>
@@ -191,23 +192,26 @@ export default function WorkoutPlayer({ title, items, workoutId, onExit, camera 
         </button>
         {useCam && <span style={muted}>Sets end by themselves when you reach the target.</span>}
       </div>
+      {/* With the camera on: camera in the middle, the exercise and its steps on the right (below it on phones). */}
+      <div className={useCam ? 'player-layout' : undefined}>
       {useCam && (
-        <div style={{ marginBottom: 12 }}>
+        <div className="player-camera">
           <CoachView coach={coach} goal={{ reps: item.reps, holdSec: item.holdSec && holdTotal }} setupTip={setupTip(item.exerciseId)}
             banner={phase === 'rest' ? `Rest ${left} s${nextEx ? `\nNext: ${nextEx.name}` : ''}` : undefined} />
           {coach.error && <p role="alert" style={{ color: '#dc2626' }}>{coach.error}</p>}
         </div>
       )}
 
+      <div className={useCam ? 'player-side' : undefined}>
       {phase === 'rest' ? (
-        <div style={{ ...card, textAlign: 'center', marginTop: 12 }}>
+        <div style={{ ...card, textAlign: 'center', marginTop: side }}>
           <h3>Rest</h3>
           <div style={{ fontSize: 56, fontWeight: 700 }} aria-live="polite">{left}s</div>
           {nextEx && <p>Next: <b>{nextEx.name}</b></p>}
           <button onClick={next}>Skip rest</button>
         </div>
       ) : (
-        <div style={{ ...card, marginTop: 12 }}>
+        <div style={{ ...card, marginTop: side }}>
           <h3 style={{ marginTop: 0 }}>{ex.name}</h3>
           {ex.gifUrl && <div className="exercise-figure"><ExerciseGif url={ex.gifUrl} name={ex.name} icon={ex.kind === 'yoga' ? 'yoga' : 'dumbbell'} /></div>}
           <p style={{ fontSize: 22 }}>Set {set} of {item.sets}: <b>{target}</b></p>
@@ -226,7 +230,7 @@ export default function WorkoutPlayer({ title, items, workoutId, onExit, camera 
           ) : (
             <button onClick={finishSet}>✓ Done set</button>
           )}
-          <details style={{ marginTop: 12 }}>
+          <details style={{ marginTop: 12 }} open={useCam}>
             <summary>How to do it</summary>
             <ol>{ex.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
             {ex.tips.length > 0 && <p><b>Tips:</b> {ex.tips.join(' ')}</p>}
@@ -234,6 +238,8 @@ export default function WorkoutPlayer({ title, items, workoutId, onExit, camera 
           </details>
         </div>
       )}
+      </div>
+      </div>
       <button onClick={exit} style={{ marginTop: 12 }}>Exit without saving</button>
     </section>
   )
