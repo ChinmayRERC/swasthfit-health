@@ -35,7 +35,7 @@ export function serve(handler: (req: Request) => Promise<Response>) {
 }
 
 // Daily AI requests per signed-in user, per function (protects the shared Gemini quota from one heavy user).
-const DAILY: Record<string, number> = { agent: 200, 'coach-vision': 120, 'food-recognize': 60, 'live-token': 40 }
+const DAILY: Record<string, number> = { agent: 200, 'ai-planner': 20, 'coach-vision': 120, 'food-recognize': 60, 'live-token': 40 }
 
 /** Counts this call against the user's daily allowance. Returns an error response when it's used up. */
 // deno-lint-ignore no-explicit-any

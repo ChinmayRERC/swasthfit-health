@@ -29,6 +29,11 @@ export async function recognizeFood(image: string): Promise<FoodEstimate> {
   return (await call('food-recognize', { image })).json()
 }
 
+/** Answers about goal, days, time and kit -> the AI's raw week plan. Clean it with toPlan (src/lib/aiPlan.ts). */
+export async function planWeek(ask: import('./aiPlan').PlanAsk, catalogue: string[]): Promise<unknown> {
+  return (await call('ai-planner', { ...ask, catalogue })).json()
+}
+
 export interface ChatMessage { role: 'user' | 'assistant'; content: string; actions?: string[] }
 
 type Part = Record<string, unknown> & { text?: string; thought?: boolean; functionCall?: { id?: string; name: string; args?: Record<string, unknown> } }
