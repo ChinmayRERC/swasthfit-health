@@ -13,7 +13,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png}'],
         cleanupOutdatedCaches: true, // drop files from older versions so a stale copy can't break the app
         navigateFallback: 'index.html', // any page opens offline
-        navigateFallbackDenylist: [/^\/(yoga-poses|exercise-poses|today)\//],
+        navigateFallbackDenylist: [/^\/(yoga-poses|exercise-poses|today|library-families)\//],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => /\.(wasm|task)$/.test(url.pathname),
@@ -22,7 +22,7 @@ export default defineConfig({
           },
           {
             // Our animations (yoga, Basics) and the Today page photos: kept after the first view, so they also work offline.
-            urlPattern: ({ url }) => /^\/(yoga-poses|exercise-poses|today)\//.test(url.pathname),
+            urlPattern: ({ url }) => /^\/(yoga-poses|exercise-poses|today|library-families)\//.test(url.pathname),
             handler: 'StaleWhileRevalidate',
             options: { cacheName: 'yoga-poses', expiration: { maxEntries: 250 } },
           },

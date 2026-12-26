@@ -102,7 +102,7 @@ export default function Workouts({ tab: initial = 'library' }: { tab?: Tab }) {
           </div>
           {tab === 'routines' ? <RoutinePlanner onStart={start} openLog={openLog} />
             : tab === 'library' ? <ExerciseLibrary onOpen={(id) => setView({ name: 'detail', id })} />
-              : <ExploreList kind={tab} onOpen={(id) => setView({ name: 'detail', id })} />}
+              : <ExploreList key={tab} kind={tab} onOpen={(id) => setView({ name: 'detail', id })} />}
         </>
       )}
     </div>
