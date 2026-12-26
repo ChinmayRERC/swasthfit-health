@@ -11,6 +11,7 @@ import MuscleMap, { muscleLabel } from '../components/MuscleMap'
 import { checkForm } from '../lib/ai'
 import { setFormControls } from '../lib/agentTools'
 import { findRule } from '../lib/exercises'
+import { useFullscreen } from '../lib/fullscreen'
 import { findExercise, itemFor } from '../lib/library'
 import { get, newId, today, upsert, useStore } from '../lib/store'
 import { useSession } from '../lib/supabase'
@@ -109,6 +110,10 @@ function Session({ id, coach, onChange, autostart, focus }: { id: string; coach:
   const { live, status } = coach
   const running = status === 'running'
   const rule = findRule(id)
+  // The camera screen opens in full screen; the corner button switches back and forth. It ends with the session.
+  const fs = useFullscreen(true)
+  useEffect(() => { if (phase === 'done') fs.exit() }, [phase])
+  const startCamera = () => { fs.retry(); void coach.start() }
 
   // Reach the goal: the set ends by itself, then a rest, then the next set.
   const reached = phase === 'work' && running && ((goal.reps && live.reps >= goal.reps) || (goal.holdSec && live.holdSec >= goal.holdSec))
@@ -206,14 +211,32 @@ function Session({ id, coach, onChange, autostart, focus }: { id: string; coach:
     finally { setAiBusy(false) }
   }
 
-  function again() { setSets([]); setSaved(''); setPhase('work'); startedAt.current = new Date(); void coach.start() }
+  function again() { setSets([]); setSaved(''); setPhase('work'); startedAt.current = new Date(); fs.enter(); void coach.start() }
 
   const amount = rx.reps ? `${rx.reps} reps` : `${rx.holdSec} s${perSide ? ' each side' : ''}`
   const restLeft = Math.max(0, Math.ceil((restEnd - now) / 1000))
   const banner = phase === 'rest' ? `Rest ${restLeft} s\nNext: set ${sets.length + 1} of ${rx.sets}` : undefined
+  const aiTip = aiCue.text && Date.now() < aiCue.until ? <p className="tip" role="status"><b>AI coach:</b> {aiCue.text}</p> : null
+  const actions = phase === 'done' ? null : running ? (
+    <div className="big-actions">
+      {phase === 'rest'
+        ? <button type="button" className="btn-primary" onClick={nextSet}>Skip rest</button>
+        : <button type="button" className="btn-primary" onClick={finishSet} disabled={!live.reps && !live.holdSec}>Set done</button>}
+      <button type="button" className="btn-soft" onClick={endNow}>End and save</button>
+      {!voiceOn && signedIn && <button type="button" className="btn-soft" onClick={() => void startVoice()}><Icon name="mic" size={18} />Talk to the coach</button>}
+      {signedIn && <button type="button" className="btn-soft" onClick={askAi} disabled={aiBusy}>{aiBusy ? 'Checking…' : <><Icon name="spark" size={18} />Ask AI about my form</>}</button>}
+    </div>
+  ) : (
+    <div className="big-actions">
+      <button type="button" className="btn-primary" onClick={startCamera} disabled={status === 'loading'}><Icon name="camera" size={18} />Start camera</button>
+      {signedIn && !voiceOn && (
+        <button type="button" className="btn-soft" onClick={() => { void startVoice(); startCamera() }} disabled={status === 'loading'}><Icon name="mic" size={18} />Start with voice coach</button>
+      )}
+    </div>
+  )
 
   return (
-    <section style={{ maxWidth: 1100, margin: '0 auto', padding: '24px 16px' }}>
+    <section className="coach-session">
       <header className="page-header">
         <div><p className="eyebrow">Camera coach</p><h1>{e.name}</h1>{focusText && <p style={{ ...muted, margin: '4px 0 0' }}>Focus: {focusText}</p>}</div>
         <button type="button" onClick={onChange} disabled={phase === 'rest'}>Change exercise</button>
@@ -221,8 +244,12 @@ function Session({ id, coach, onChange, autostart, focus }: { id: string; coach:
 
       <div className="coach-layout">
         <div>
-          <CoachView coach={coach} goal={goal} banner={banner} setupTip={setupTip(id)} />
-          {aiCue.text && Date.now() < aiCue.until && <p className="tip" role="status"><b>AI coach:</b> {aiCue.text}</p>}
+          <CoachView coach={coach} goal={goal} banner={banner} setupTip={setupTip(id)} full={fs.on} onFullscreen={fs.toggle}>
+            <p className="coach-now"><b>{e.name}</b> Set {Math.min(sets.length + 1, rx.sets)} of {rx.sets}, {amount}</p>
+            {aiTip}
+            {actions}
+          </CoachView>
+          {!fs.on && aiTip}
 
           {phase === 'done' ? (
             <div className="card" style={{ marginTop: 12 }}>
@@ -234,24 +261,8 @@ function Session({ id, coach, onChange, autostart, focus }: { id: string; coach:
                 <AddToRoutine exercise={e} />
               </div>
             </div>
-          ) : running ? (
-            <div className="big-actions">
-              {phase === 'rest'
-                ? <button type="button" className="btn-primary" onClick={nextSet}>Skip rest</button>
-                : <button type="button" className="btn-primary" onClick={finishSet} disabled={!live.reps && !live.holdSec}>Set done</button>}
-              <button type="button" className="btn-soft" onClick={endNow}>End and save</button>
-              {!voiceOn && signedIn && <button type="button" className="btn-soft" onClick={() => void startVoice()}><Icon name="mic" size={18} />Talk to the coach</button>}
-              {signedIn && <button type="button" className="btn-soft" onClick={askAi} disabled={aiBusy}>{aiBusy ? 'Checking…' : <><Icon name="spark" size={18} />Ask AI about my form</>}</button>}
-            </div>
-          ) : (
-            <div className="big-actions">
-              <button type="button" className="btn-primary" onClick={() => void coach.start()} disabled={status === 'loading'}><Icon name="camera" size={18} />Start camera</button>
-              {signedIn && !voiceOn && (
-                <button type="button" className="btn-soft" onClick={() => { void startVoice(); void coach.start() }} disabled={status === 'loading'}><Icon name="mic" size={18} />Start with voice coach</button>
-              )}
-            </div>
-          )}
-          {coach.error && <p role="alert" style={{ color: '#dc2626' }}>{coach.error}</p>}
+          ) : !fs.on && actions}
+          {!fs.on && coach.error && <p role="alert" style={{ color: '#dc2626' }}>{coach.error}</p>}
           <p style={{ ...muted, fontSize: 13 }}>
             {rule ? 'This exercise has a full form check.' : e.kind === 'yoga' ? 'Pose match compares you with the animation.' : 'The coach finds the joint you move and counts each rep.'}
             {' '}The video never leaves your device{signedIn ? ' unless you use the AI or voice coach' : ''}.

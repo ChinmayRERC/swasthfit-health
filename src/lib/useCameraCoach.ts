@@ -170,6 +170,13 @@ export function say(text: string, urgent = false) {
   speechSynthesis.speak(u)
 }
 const SPEAK_KEY = 'swasthfit:speakCount'
+const FACING_KEY = 'swasthfit:cameraFacing'
+type Facing = 'user' | 'environment'
+/** The camera the person used last (front or back), so a phone propped up facing them stays on the right one. */
+const facingPref = (): Facing => { try { return localStorage.getItem(FACING_KEY) === 'environment' ? 'environment' : 'user' } catch { return 'user' } }
+const saveFacing = (f: Facing) => { try { localStorage.setItem(FACING_KEY, f) } catch { /* private mode */ } }
+/** Phones and tablets: before camera permission is given they often list only one camera, so offer the switch anyway. */
+const touchDevice = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
 export const speakPref = () => localStorage.getItem(SPEAK_KEY) !== 'off'
 export const setSpeakPref = (on: boolean) => localStorage.setItem(SPEAK_KEY, on ? 'on' : 'off')
 
@@ -203,6 +210,8 @@ interface Run {
   detectMs: number
   detectN: number
   swapping: boolean
+  /** True while changing between the front and back camera: frames are skipped. */
+  switchingCamera: boolean
 }
 
 export interface Options {
@@ -217,8 +226,9 @@ export function useCameraCoach(exerciseId: string, opts: Options = {}) {
   const [status, setStatus] = useState<'idle' | 'loading' | 'running'>('idle')
   const [error, setError] = useState('')
   const [live, setLive] = useState<Live>(EMPTY)
-  const [facing, setFacing] = useState<'user' | 'environment'>('user')
+  const [facing, setFacing] = useState<Facing>(facingPref)
   const [cameras, setCameras] = useState(0)
+  const [camerasKnown, setCamerasKnown] = useState(false) // true once the list has names, i.e. after permission
   const [speak, setSpeak] = useState(speakPref)
   const optsRef = useRef(opts)
   optsRef.current = opts
@@ -262,12 +272,26 @@ export function useCameraCoach(exerciseId: string, opts: Options = {}) {
     document.addEventListener('visibilitychange', onVis)
     return () => { clearTimeout(off); document.removeEventListener('visibilitychange', onVis) }
   }, [stopAll])
-  useEffect(() => {
-    navigator.mediaDevices?.enumerateDevices?.().then((d) => setCameras(d.filter((x) => x.kind === 'videoinput').length)).catch(() => {})
+  const countCameras = useCallback(() => {
+    navigator.mediaDevices?.enumerateDevices?.().then((d) => {
+      const cams = d.filter((x) => x.kind === 'videoinput')
+      setCameras(cams.length)
+      setCamerasKnown(cams.some((c) => c.label))
+    }).catch(() => {})
   }, [])
+  useEffect(countCameras, [countCameras])
 
-  const open = (f: 'user' | 'environment') =>
-    navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: f }, audio: false })
+  /** Opens the front or back camera. Asks for exactly that one first, so phones don't hand back the same camera. */
+  async function open(f: Facing) {
+    const size = { width: 640, height: 480 }
+    try {
+      return await navigator.mediaDevices.getUserMedia({ video: { ...size, facingMode: { exact: f } }, audio: false })
+    } catch (e) {
+      const name = (e as { name?: string })?.name
+      if (name !== 'OverconstrainedError' && name !== 'NotFoundError') throw e
+      return navigator.mediaDevices.getUserMedia({ video: { ...size, facingMode: f }, audio: false }) // laptops: cameras without a direction
+    }
+  }
 
   async function start() {
     if (run.current) return
@@ -281,9 +305,9 @@ export function useCameraCoach(exerciseId: string, opts: Options = {}) {
       const video = videoRef.current!
       video.srcObject = stream
       await video.play()
-      navigator.mediaDevices.enumerateDevices?.().then((d) => setCameras(d.filter((x) => x.kind === 'videoinput').length)).catch(() => {})
+      countCameras()
       const now = performance.now()
-      run.current = { stream, lm, raf: 0, lastFrame: 0, counter: counterFor(exerciseId), shownCue: '', shownUntil: 0, frames: 0, fpsSince: now, fps: 0, lastHoldSay: 0, paused: false, away: false, lock: new PersonLock(), people: [], sampler: sampler(), stab: new Stabilizer(), model, detectMs: 0, detectN: 0, swapping: false }
+      run.current = { stream, lm, raf: 0, lastFrame: 0, counter: counterFor(exerciseId), shownCue: '', shownUntil: 0, frames: 0, fpsSince: now, fps: 0, lastHoldSay: 0, paused: false, away: false, lock: new PersonLock(), people: [], sampler: sampler(), stab: new Stabilizer(), model, detectMs: 0, detectN: 0, swapping: false, switchingCamera: false }
       setLive(EMPTY)
       setStatus('running')
       run.current.raf = requestAnimationFrame(loop)
@@ -301,23 +325,40 @@ export function useCameraCoach(exerciseId: string, opts: Options = {}) {
     }
   }
 
-  /** Front ↔ back camera, without stopping the coach. */
-  async function switchCamera() {
-    const next = facing === 'user' ? 'environment' : 'user'
-    setFacing(next)
+  /** Front or back camera. Before starting it only changes which one opens; while running it swaps without losing the count. */
+  async function chooseCamera(next: Facing) {
+    const prev = facing
     const r = run.current
-    if (!r) return
+    if (!r) { setFacing(next); saveFacing(next); return }
+    if (next === prev || r.switchingCamera) return
+    r.switchingCamera = true
+    setError('')
+    const video = videoRef.current!
+    const use = async (stream: MediaStream) => { r.stream = stream; video.srcObject = stream; await video.play() }
+    r.stream.getTracks().forEach((t) => t.stop()) // most phones can't have two cameras open at once
     try {
       const stream = await open(next)
-      r.stream.getTracks().forEach((t) => t.stop())
-      r.stream = stream
-      videoRef.current!.srcObject = stream
-      await videoRef.current!.play()
+      if (run.current !== r) { stream.getTracks().forEach((t) => t.stop()); return } // stopped while switching
+      await use(stream)
+      r.lock = new PersonLock() // a new picture: pick the person again
+      r.stab = new Stabilizer()
+      r.people = []
+      setFacing(next)
+      saveFacing(next)
+      const got = stream.getVideoTracks()[0]?.getSettings().facingMode
+      if (got && got !== next) setError(`This device has no ${next === 'user' ? 'front' : 'back'} camera that SwasthFit can use.`)
     } catch {
-      setFacing(facing)
-      setError('Could not switch the camera.')
+      if (run.current === r) {
+        await open(prev).then(use).catch(() => stopAll()) // put the old camera back
+        setError(`Could not open the ${next === 'user' ? 'front' : 'back'} camera. It may be in use by another app.`)
+      }
+    } finally {
+      r.switchingCamera = false
     }
   }
+  const switchCamera = () => chooseCamera(facing === 'user' ? 'environment' : 'user')
+  /** Show the switch when there's more than one camera, or on a phone before permission tells us how many. */
+  const canSwitch = cameras > 1 || (touchDevice() && !camerasKnown)
 
   /** Follow the person at this point of the picture (0–1, as the user sees it) instead. */
   const chooseAt = useCallback((x: number, y: number) => {
@@ -354,7 +395,7 @@ export function useCameraCoach(exerciseId: string, opts: Options = {}) {
     const dt = r.lastFrame ? Math.min(now - r.lastFrame, 250) : 0
     r.lastFrame = now
     const video = videoRef.current, canvas = canvasRef.current
-    if (!video || !canvas || video.readyState < 2) return
+    if (!video || !canvas || video.readyState < 2 || r.switchingCamera) return
     let res
     try {
       const t0 = performance.now()
@@ -431,7 +472,7 @@ export function useCameraCoach(exerciseId: string, opts: Options = {}) {
   }
 
   return {
-    videoRef, canvasRef, status, error, setError, live, start, stop: stopAll, switchCamera, chooseAt, facing, cameras, resetCount, setPaused, result,
+    videoRef, canvasRef, status, error, setError, live, start, stop: stopAll, switchCamera, chooseCamera, canSwitch, chooseAt, facing, cameras, resetCount, setPaused, result,
     speak, setSpeak: (on: boolean) => { setSpeakPref(on); setSpeak(on); if (!on && 'speechSynthesis' in window) speechSynthesis.cancel() },
   }
 }

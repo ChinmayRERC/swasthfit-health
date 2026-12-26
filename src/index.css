@@ -209,7 +209,7 @@ label:has(> input[type='checkbox']), label:has(> input[type='radio']) { display:
 .coach-count small { font-size: 24px; font-weight: 700; opacity: .8; }
 .coach-count span { font-size: 14px; font-weight: 700; color: #c9ddd0; }
 .coach-banner { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 16px; background: rgba(19,35,26,.72); color: #fff; font-size: 30px; font-weight: 800; white-space: pre-line; }
-.coach-tools { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.coach-tools { position: absolute; right: 10px; top: 64px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
 .coach-tools button { min-height: 0; height: auto; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
 .coach-cue { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 10px 18px; border-radius: 999px; background: var(--saffron); color: #2b1a00; font-size: 18px; font-weight: 800; text-align: center; }
 .coach-cue.setup { background: #fff; color: var(--ink); }
@@ -733,4 +733,44 @@ label:has(> input[type='checkbox']), label:has(> input[type='radio']) { display:
   .t-arc { animation: none; }
   .t-btn { transition: none; }
   .t-btn:active { transform: none; }
+}
+
+/* Camera coach: corner buttons (switch camera, full screen), front/back choice, and the full-screen layout */
+.coach-session { max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
+.coach-corner { position: absolute; top: 10px; right: 10px; z-index: 2; display: flex; gap: 8px; }
+.coach-view .coach-round {
+  min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: 999px; border: 0;
+  background: rgb(0 0 0 / 0.55); color: #fff; font-size: 14px; backdrop-filter: blur(6px);
+}
+.coach-view .coach-round:hover:not(:disabled) { background: rgb(0 0 0 / 0.72); }
+.coach-view .coach-round:not(.is-label) { width: 44px; padding: 0; }
+.coach-facing { display: inline-flex; gap: 4px; margin-top: 12px; padding: 4px; border-radius: 999px; background: rgb(0 0 0 / 0.35); }
+.coach-facing button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: #e2f0e4; font-size: 14px; }
+.coach-facing button[aria-pressed='true'] { background: #fff; border: 0; color: var(--forest); }
+
+.coach-shell.is-full { position: fixed; inset: 0; z-index: 35; display: flex; flex-direction: column; background: #0b1510; }
+.coach-shell.is-full .coach-view { flex: 1; min-height: 0; aspect-ratio: auto; border-radius: 0; }
+.coach-shell.is-full .coach-corner { top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); }
+.coach-shell.is-full .coach-count { top: calc(12px + env(safe-area-inset-top)); }
+.coach-shell.is-full .coach-tools { top: calc(66px + env(safe-area-inset-top)); }
+.coach-bottom { flex: none; display: grid; gap: 8px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: #0b1510; }
+.coach-bottom .big-actions { margin: 0; }
+.coach-bottom .big-actions > * { flex: 1 1 140px; }
+.coach-bottom .btn-soft { background: rgb(255 255 255 / 0.12); color: #fff; }
+.coach-bottom .tip { margin: 0; }
+.coach-now { margin: 0; color: #c9ddd0; font-size: 14px; }
+.coach-now b { color: #fff; margin-right: 6px; }
+.coach-error { margin: 0; color: #ffb4a8; font-size: 14px; }
+html.is-immersive, html.is-immersive body { overflow: hidden; }
+html.is-immersive .voice-fab, html.is-immersive .voice-panel, html.is-immersive .voice-float { bottom: calc(110px + env(safe-area-inset-bottom)); right: 12px; }
+@media (max-width: 600px) {
+  .coach-bottom .big-actions > * { flex: 1 1 40%; min-height: 48px; }
+}
+
+/* Workout player with the camera on: camera in the middle, exercise and steps on the right */
+.player-layout { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); align-items: start; margin-top: 12px; }
+.player-side .exercise-figure { max-width: none; }
+.player-side .exercise-figure .exercise-media { height: 180px; }
+@media (max-width: 850px) {
+  .player-layout { grid-template-columns: 1fr; }
 }
