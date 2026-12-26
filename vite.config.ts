@@ -13,7 +13,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png}'],
         cleanupOutdatedCaches: true, // drop files from older versions so a stale copy can't break the app
         navigateFallback: 'index.html', // any page opens offline
-        navigateFallbackDenylist: [/^\/(yoga-poses|exercise-poses)\//],
+        navigateFallbackDenylist: [/^\/(yoga-poses|exercise-poses|today)\//],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => /\.(wasm|task)$/.test(url.pathname),
@@ -21,8 +21,8 @@ export default defineConfig({
             options: { cacheName: 'pose-model', expiration: { maxEntries: 6 } }, // runtime + lite and full models
           },
           {
-            // Our animations (yoga, Basics): kept after the first view, so they also work offline.
-            urlPattern: ({ url }) => /^\/(yoga-poses|exercise-poses)\//.test(url.pathname),
+            // Our animations (yoga, Basics) and the Today page photos: kept after the first view, so they also work offline.
+            urlPattern: ({ url }) => /^\/(yoga-poses|exercise-poses|today)\//.test(url.pathname),
             handler: 'StaleWhileRevalidate',
             options: { cacheName: 'yoga-poses', expiration: { maxEntries: 250 } },
           },
